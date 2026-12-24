@@ -65,9 +65,10 @@
         });
     }
 
-    // Preferencias globales de verbalización y sonido (se configuran en la pantalla principal)
+    // Preferencias globales de accesibilidad, verbalización y sonido (se configuran en la pantalla principal)
     const PREFS_KEY = 'bingo_accesible_prefs_v1';
     const srAnnouncer = document.getElementById('sr-announcer');
+    const accessibilityCheckbox = document.getElementById('opt-accessibility');
     const verbositySelect = document.getElementById('verbosity-mode');
     const sayDistanceCheckbox = document.getElementById('opt-say-distance');
     const soundCheckbox = document.getElementById('sound-enabled');
@@ -77,6 +78,7 @@
     let announceTimer = null;
 
     const prefs = {
+        accessibility: true,
         verbosity: 'breve', // 'breve' | 'detallada'
         sayDistance: true,
         sound: true
@@ -89,6 +91,9 @@
                 return;
             }
             const parsed = JSON.parse(raw);
+            if (typeof parsed.accessibility === 'boolean') {
+                prefs.accessibility = parsed.accessibility;
+            }
             if (parsed.verbosity === 'breve' || parsed.verbosity === 'detallada') {
                 prefs.verbosity = parsed.verbosity;
             }
@@ -112,11 +117,16 @@
     }
 
     function syncPrefsUI() {
+        if (accessibilityCheckbox) {
+            accessibilityCheckbox.checked = prefs.accessibility;
+        }
         if (verbositySelect) {
             verbositySelect.value = prefs.verbosity;
+            verbositySelect.disabled = !prefs.accessibility;
         }
         if (sayDistanceCheckbox) {
             sayDistanceCheckbox.checked = prefs.sayDistance;
+            sayDistanceCheckbox.disabled = !prefs.accessibility;
         }
         if (soundCheckbox) {
             soundCheckbox.checked = prefs.sound;
@@ -201,6 +211,15 @@
     loadPrefs();
     syncPrefsUI();
 
+    if (accessibilityCheckbox) {
+        accessibilityCheckbox.addEventListener('change', function () {
+            prefs.accessibility = accessibilityCheckbox.checked;
+            savePrefs();
+            syncPrefsUI();
+            announce(prefs.accessibility ? 'Modo accesibilidad activado.' : 'Modo accesibilidad desactivado.');
+        });
+    }
+
     if (verbositySelect) {
         verbositySelect.addEventListener('change', function () {
             prefs.verbosity = verbositySelect.value === 'detallada' ? 'detallada' : 'breve';
@@ -247,6 +266,7 @@
 
     const STORAGE_KEY = 'bingo_accesible_carton_' + cartonId;
 
+    const gameControlsTop = document.getElementById('game-controls-top');
     const form = document.getElementById('call-form');
     const input = document.getElementById('numero-cantado');
     const statusBanner = document.getElementById('status-banner');
@@ -301,7 +321,7 @@
     let statusHideTimer = null;
 
     function setStatusBanner(message, variant, autoHideMs) {
-        if (!statusBanner) {
+        if (!statusBanner || !prefs.accessibility) {
             return;
         }
         if (statusHideTimer) {
@@ -615,44 +635,52 @@
             bingoAnnounced = true;
             saveState();
             playBingoSound();
-            const speech = prefs.verbosity === 'breve'
-                ? 'Sí. ¡Bingo! Cartón completo.'
-                : 'Sí, tienes el ' + num + ' en la fila ' + row + '. ¡Bingo! Has completado el cartón ' + cartonId + '.';
-            setStatusBanner(speech, 'hit');
-            announce(speech);
+            if (prefs.accessibility) {
+                const speech = prefs.verbosity === 'breve'
+                    ? 'Sí. ¡Bingo! Cartón completo.'
+                    : 'Sí, tienes el ' + num + ' en la fila ' + row + '. ¡Bingo! Has completado el cartón ' + cartonId + '.';
+                setStatusBanner(speech, 'hit');
+                announce(speech);
+            }
             return;
         }
 
         if (justClaimedLine) {
             playLineaSound();
-            const speech = prefs.verbosity === 'breve'
-                ? 'Sí. ¡Línea!' + (distance ? ' ' + distance + '.' : '')
-                : 'Sí, tienes el ' + num + ' en la fila ' + row + '. ¡Línea en la fila ' + (firstLineRow + 1) + '!' + (distance ? ' ' + distance + '.' : '');
-            setStatusBanner(speech, 'hit');
-            announce(speech);
+            if (prefs.accessibility) {
+                const speech = prefs.verbosity === 'breve'
+                    ? 'Sí. ¡Línea.!' + (distance ? ' ' + distance + '.' : '')
+                    : 'Sí, tienes el ' + num + ' en la fila ' + row + '. ¡Línea.! En la fila ' + (firstLineRow + 1) + '.' + (distance ? ' ' + distance + '.' : '');
+                setStatusBanner(speech, 'hit');
+                announce(speech);
+            }
             return;
         }
 
         playHitSound();
-        let speech;
-        if (prefs.verbosity === 'breve') {
-            speech = distance ? 'Sí, ' + distance + '.' : 'Sí.';
-        } else {
-            speech = 'Sí, tienes el ' + num + ' en la fila ' + row + '.' + (distance ? ' ' + distance + '.' : '');
+        if (prefs.accessibility) {
+            let speech;
+            if (prefs.verbosity === 'breve') {
+                speech = distance ? 'Sí, ' + distance + '.' : 'Sí.';
+            } else {
+                speech = 'Sí, tienes el ' + num + ' en la fila ' + row + '.' + (distance ? ' ' + distance + '.' : '');
+            }
+            setStatusBanner(speech, 'hit');
+            announce(speech);
         }
-        setStatusBanner(speech, 'hit');
-        announce(speech);
     }
 
     function evaluateMissAndAnnounce(num) {
         updateUI(null);
         saveState();
         playMissSound();
-        const speech = prefs.verbosity === 'breve'
-            ? 'No.'
-            : 'No, el ' + num + ' no está en tu cartón.';
-        setStatusBanner(speech, 'miss');
-        announce(speech);
+        if (prefs.accessibility) {
+            const speech = prefs.verbosity === 'breve'
+                ? 'No.'
+                : 'No, el ' + num + ' no está en tu cartón.';
+            setStatusBanner(speech, 'miss');
+            announce(speech);
+        }
     }
 
     function syncLineStateAfterUnmark() {
@@ -903,9 +931,11 @@
                 calledHistory = calledHistory.filter(function (e) { return e.num !== num; });
                 updateUI(null);
                 saveState();
-                const msg = 'Número ' + num + ' desmarcado.';
-                setStatusBanner(msg, 'miss');
-                announce(msg);
+                if (prefs.accessibility) {
+                    const msg = 'Número ' + num + ' desmarcado.';
+                    setStatusBanner(msg, 'miss');
+                    announce(msg);
+                }
             } else {
                 markedNumbers.add(num);
                 if (!calledHistory.some(function (e) { return e.num === num; })) {
@@ -1100,10 +1130,20 @@
         btnDownloadImage.addEventListener('click', downloadCardAsImage);
     }
 
+    // Aplicar modo accesibilidad (si está desactivado, ocultar campo de texto y banner de locuciones)
+    if (!prefs.accessibility) {
+        if (gameControlsTop) {
+            gameControlsTop.hidden = true;
+        }
+        if (statusBanner) {
+            statusBanner.hidden = true;
+        }
+    }
+
     // Inicializar estado guardado e interfaz
     loadState();
     updateUI(null);
-    if (input) {
+    if (prefs.accessibility && input) {
         input.focus();
     }
 })();

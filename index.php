@@ -476,8 +476,13 @@ function format_carton_badge(array $carton): string
                     </details>
 
                     <details class="config-panel">
-                        <summary>Opciones de verbalización y sonido</summary>
+                        <summary>Opciones de accesibilidad, verbalización y sonido</summary>
                         <div class="config-body">
+                            <label class="sound-toggle">
+                                <input type="checkbox" id="opt-accessibility" checked>
+                                <span>Modo accesibilidad (entrada por teclado y locuciones)</span>
+                            </label>
+
                             <div class="input-group">
                                 <label for="verbosity-mode">Estilo de verbalización</label>
                                 <select id="verbosity-mode" class="select-input">
@@ -522,8 +527,8 @@ function format_carton_badge(array $carton): string
                     </button>
                 </div>
 
-                <!-- Panel superior: únicamente entrada de números y acciones esenciales -->
-                <section class="game-controls" aria-labelledby="titulo-controles">
+                <!-- Panel superior: únicamente entrada de números y acciones esenciales (se oculta si se desactiva el modo accesibilidad) -->
+                <section id="game-controls-top" class="game-controls" aria-labelledby="titulo-controles">
                     <h2 id="titulo-controles" class="sr-only">Introducir número cantado en el cartón <?= $selectedCarton['id'] ?></h2>
 
                     <form id="call-form" class="call-form" novalidate>
@@ -663,12 +668,15 @@ function format_carton_badge(array $carton): string
                 <strong>Ayuda</strong>.
             </p>
 
-            <h3>2. Configurar verbalización y sonido antes de jugar</h3>
+            <h3>2. Configurar accesibilidad, verbalización y sonido antes de jugar</h3>
             <p>
                 Antes de comenzar una partida, pulsa <strong>Herramientas</strong> y abre <strong>Opciones de
-                verbalización y sonido</strong>. Puedes elegir el modo <strong>Breve («Sí» / «No»)</strong> por
-                defecto o <strong>Detallada</strong> (con número y fila), activar o desactivar el aviso de distancia a
-                línea y bingo, y activar o probar el sonido. La configuración se guarda automáticamente.
+                accesibilidad, verbalización y sonido</strong>. La opción <strong>Modo accesibilidad</strong> está
+                activada por defecto (entrada por teclado y locuciones). Si una persona vidente la desactiva,
+                desaparecerán el campo de texto y las locuciones («Sí», «No»…) para jugar tocando directamente los
+                números del cartón, manteniendo los sonidos y los avisos en pantalla de <strong>Línea</strong> y
+                <strong>Bingo</strong>. También puedes elegir el estilo de verbalización (<strong>Breve</strong> o
+                <strong>Detallada</strong>), el aviso de distancia y el sonido.
             </p>
 
             <h3>3. Jugar una partida</h3>
