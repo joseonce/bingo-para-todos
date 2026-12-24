@@ -536,27 +536,25 @@ function format_carton_badge(array $carton): string
 
                     <form id="call-form" class="call-form" novalidate>
                         <div class="input-group">
-                            <label for="numero-cantado">Número cantado (1 a 90)</label>
+                            <label for="numero-cantado">Número cantado (2 cifras, 01 a 90)</label>
                             <input
                                 id="numero-cantado"
                                 name="numero"
                                 class="number-input"
-                                type="number"
+                                type="text"
                                 inputmode="numeric"
-                                min="1"
-                                max="90"
-                                step="1"
+                                pattern="[0-9]*"
+                                maxlength="2"
                                 autocomplete="off"
-                                placeholder="Ej. 33"
+                                placeholder="Ej. 03 o 34"
                                 aria-describedby="ayuda-numero"
                             >
                         </div>
-                        <button type="submit" class="btn btn-primary">Comprobar número</button>
                         <button type="button" id="btn-undo" class="btn btn-secondary" disabled>Deshacer último</button>
                         <button type="button" id="btn-read-missing" class="btn btn-secondary">¿Qué me falta?</button>
                     </form>
                     <p id="ayuda-numero" class="sr-only">
-                        Escribe el número que canten y pulsa Intro. Si está en tu cartón se marcará y sonará un aviso.
+                        Escribe 2 cifras (por ejemplo 03 o 34) y se comprobará automáticamente sin pulsar ningún botón.
                     </p>
                 </section>
 
@@ -684,12 +682,13 @@ function format_carton_badge(array $carton): string
 
             <h3>3. Jugar una partida</h3>
             <p>
-                Durante la partida solo aparece lo imprescindible: escribe cada número cantado (del 1 al 90) y pulsa
-                <strong>Intro</strong> o <strong>Comprobar número</strong>. Si lo tienes, se marcará en verde, sonará
-                un aviso y se anunciará <strong>«Sí»</strong> junto con los números que faltan para la fila más cercana
-                a línea y para bingo. Cuando falte <strong>1 número para línea</strong> o <strong>2 (o 1) para
-                bingo</strong>, anunciará directamente los números exactos (por ejemplo, <em>«45 y 66 para bingo»</em>).
-                Si no lo tienes, anunciará <strong>«No»</strong>.
+                Durante la partida solo aparece lo imprescindible: escribe cada número cantado con <strong>2 cifras</strong>
+                (del <strong>01 al 90</strong>, por ejemplo <em>03</em> o <em>34</em>) y se comprobará automáticamente sin
+                pulsar ningún botón. Si lo tienes, se marcará en verde, sonará un aviso y se anunciará
+                <strong>«Sí»</strong> junto con los números que faltan para la fila más cercana a línea y para bingo.
+                Cuando falte <strong>1 número para línea</strong> o <strong>2 (o 1) para bingo</strong>, anunciará
+                directamente los números exactos (por ejemplo, <em>«45 y 66 para bingo»</em>). Si no lo tienes, anunciará
+                <strong>«No»</strong>.
             </p>
 
             <h3>4. Línea, Bingo y «¿Qué me falta?»</h3>

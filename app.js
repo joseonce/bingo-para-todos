@@ -902,21 +902,37 @@
         }, 'image/png');
     }
 
-    // Eventos del formulario
+    // Comprobación automática al escribir 2 cifras (p. ej. 03 o 34)
+    if (input) {
+        input.addEventListener('input', function () {
+            const digits = input.value.replace(/\D/g, '');
+            if (input.value !== digits) {
+                input.value = digits;
+            }
+            if (digits.length >= 2) {
+                const num = Number(digits.slice(0, 2));
+                input.value = '';
+                handleCalledNumber(num);
+                input.focus();
+            }
+        });
+    }
+
+    // Eventos del formulario (también permite pulsar Intro con 1 cifra si se desea)
     if (form && input) {
         form.addEventListener('submit', function (event) {
             event.preventDefault();
-            const rawValue = input.value.trim();
-            if (rawValue === '') {
-                const msg = 'Escribe un número del 1 al 90.';
+            const digits = input.value.replace(/\D/g, '');
+            if (digits === '') {
+                const msg = 'Escribe 2 cifras del 01 al 90.';
                 setStatusBanner(msg, 'warn');
                 announce(msg);
                 input.focus();
                 return;
             }
-            const num = Number(rawValue);
-            handleCalledNumber(num);
+            const num = Number(digits);
             input.value = '';
+            handleCalledNumber(num);
             input.focus();
         });
     }
