@@ -319,6 +319,30 @@ main {
     border-top: 1px solid var(--border);
 }
 
+.sound-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.85rem;
+    margin-top: 1rem;
+    padding: 0.75rem 1rem;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+}
+
+.accessibility-suboptions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 1rem;
+    width: 100%;
+}
+
+.accessibility-suboptions[hidden] {
+    display: none;
+}
+
 .section-subtitle {
     margin-top: 0;
     margin-bottom: 0.9rem;

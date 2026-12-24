@@ -69,6 +69,7 @@
     const PREFS_KEY = 'bingo_accesible_prefs_v1';
     const srAnnouncer = document.getElementById('sr-announcer');
     const accessibilityCheckbox = document.getElementById('opt-accessibility');
+    const accessibilitySuboptions = document.getElementById('accessibility-suboptions');
     const verbositySelect = document.getElementById('verbosity-mode');
     const sayDistanceCheckbox = document.getElementById('opt-say-distance');
     const soundCheckbox = document.getElementById('sound-enabled');
@@ -120,13 +121,14 @@
         if (accessibilityCheckbox) {
             accessibilityCheckbox.checked = prefs.accessibility;
         }
+        if (accessibilitySuboptions) {
+            accessibilitySuboptions.hidden = !prefs.accessibility;
+        }
         if (verbositySelect) {
             verbositySelect.value = prefs.verbosity;
-            verbositySelect.disabled = !prefs.accessibility;
         }
         if (sayDistanceCheckbox) {
             sayDistanceCheckbox.checked = prefs.sayDistance;
-            sayDistanceCheckbox.disabled = !prefs.accessibility;
         }
         if (soundCheckbox) {
             soundCheckbox.checked = prefs.sound;

@@ -475,33 +475,36 @@ function format_carton_badge(array $carton): string
                         </form>
                     </details>
 
+                    <div class="sound-bar">
+                        <label class="sound-toggle">
+                            <input type="checkbox" id="sound-enabled" checked>
+                            <span>Avisos con sonido</span>
+                        </label>
+                        <button type="button" id="btn-test-sound" class="btn btn-secondary">Probar sonido</button>
+                    </div>
+
                     <details class="config-panel">
-                        <summary>Opciones de accesibilidad, verbalización y sonido</summary>
+                        <summary>Opciones de accesibilidad y verbalización</summary>
                         <div class="config-body">
                             <label class="sound-toggle">
                                 <input type="checkbox" id="opt-accessibility" checked>
                                 <span>Modo accesibilidad (entrada por teclado y locuciones)</span>
                             </label>
 
-                            <div class="input-group">
-                                <label for="verbosity-mode">Estilo de verbalización</label>
-                                <select id="verbosity-mode" class="select-input">
-                                    <option value="breve" selected>Breve: «Sí» / «No» (por defecto)</option>
-                                    <option value="detallada">Detallada: con número y fila</option>
-                                </select>
+                            <div id="accessibility-suboptions" class="accessibility-suboptions">
+                                <div class="input-group">
+                                    <label for="verbosity-mode">Estilo de verbalización</label>
+                                    <select id="verbosity-mode" class="select-input">
+                                        <option value="breve" selected>Breve: «Sí» / «No» (por defecto)</option>
+                                        <option value="detallada">Detallada: con número y fila</option>
+                                    </select>
+                                </div>
+
+                                <label class="sound-toggle">
+                                    <input type="checkbox" id="opt-say-distance" checked>
+                                    <span>Decir «X a línea (fila), Y a bingo» al marcar</span>
+                                </label>
                             </div>
-
-                            <label class="sound-toggle">
-                                <input type="checkbox" id="opt-say-distance" checked>
-                                <span>Decir «X a línea (fila), Y a bingo» al marcar</span>
-                            </label>
-
-                            <label class="sound-toggle">
-                                <input type="checkbox" id="sound-enabled" checked>
-                                <span>Avisos con sonido</span>
-                            </label>
-
-                            <button type="button" id="btn-test-sound" class="btn btn-secondary">Probar sonido</button>
                         </div>
                     </details>
                 </div>
@@ -670,13 +673,13 @@ function format_carton_badge(array $carton): string
 
             <h3>2. Configurar accesibilidad, verbalización y sonido antes de jugar</h3>
             <p>
-                Antes de comenzar una partida, pulsa <strong>Herramientas</strong> y abre <strong>Opciones de
-                accesibilidad, verbalización y sonido</strong>. La opción <strong>Modo accesibilidad</strong> está
-                activada por defecto (entrada por teclado y locuciones). Si una persona vidente la desactiva,
-                desaparecerán el campo de texto y las locuciones («Sí», «No»…) para jugar tocando directamente los
-                números del cartón, manteniendo los sonidos y los avisos en pantalla de <strong>Línea</strong> y
-                <strong>Bingo</strong>. También puedes elegir el estilo de verbalización (<strong>Breve</strong> o
-                <strong>Detallada</strong>), el aviso de distancia y el sonido.
+                Antes de comenzar una partida, pulsa <strong>Herramientas</strong>. Allí puedes activar o desactivar
+                <strong>Avisos con sonido</strong> (y probarlo) de forma independiente, y abrir <strong>Opciones de
+                accesibilidad y verbalización</strong>. La opción <strong>Modo accesibilidad</strong> está activada
+                por defecto (entrada por teclado y locuciones); si una persona vidente la desactiva, desaparecerán
+                las opciones de verbalización, el campo de texto y las locuciones («Sí», «No»…) para jugar tocando
+                directamente los números del cartón, manteniendo los sonidos y los avisos en pantalla de
+                <strong>Línea</strong> y <strong>Bingo</strong>.
             </p>
 
             <h3>3. Jugar una partida</h3>
