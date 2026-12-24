@@ -1,0 +1,1109 @@
+(function () {
+    'use strict';
+
+    // Botón desplegable «Herramientas» en la pantalla principal
+    const btnToggleTools = document.getElementById('btn-toggle-tools');
+    const toolsPanel = document.getElementById('tools-panel');
+    if (btnToggleTools && toolsPanel) {
+        btnToggleTools.addEventListener('click', function () {
+            const isOpen = !toolsPanel.hidden;
+            toolsPanel.hidden = isOpen;
+            btnToggleTools.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+        });
+    }
+
+    // Diálogo de Ayuda (funciona en pantalla inicial y durante la partida)
+    const helpDialog = document.getElementById('help-dialog');
+    const closeHelpBtn = document.getElementById('btn-close-help');
+    const openHelpBtns = Array.from(document.querySelectorAll('[data-open-help]'));
+    let lastHelpTrigger = null;
+
+    function openHelpDialog(trigger) {
+        if (!helpDialog) {
+            return;
+        }
+        lastHelpTrigger = trigger || null;
+        if (typeof helpDialog.showModal === 'function') {
+            helpDialog.showModal();
+        } else {
+            helpDialog.setAttribute('open', 'open');
+        }
+        if (closeHelpBtn) {
+            closeHelpBtn.focus();
+        }
+    }
+
+    function closeHelpDialog() {
+        if (!helpDialog) {
+            return;
+        }
+        if (typeof helpDialog.close === 'function') {
+            helpDialog.close();
+        } else {
+            helpDialog.removeAttribute('open');
+        }
+        if (lastHelpTrigger) {
+            lastHelpTrigger.focus();
+        }
+    }
+
+    openHelpBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            openHelpDialog(btn);
+        });
+    });
+
+    if (closeHelpBtn) {
+        closeHelpBtn.addEventListener('click', closeHelpDialog);
+    }
+
+    if (helpDialog) {
+        helpDialog.addEventListener('cancel', function () {
+            if (lastHelpTrigger) {
+                window.setTimeout(function () { lastHelpTrigger.focus(); }, 0);
+            }
+        });
+    }
+
+    // Preferencias globales de verbalización y sonido (se configuran en la pantalla principal)
+    const PREFS_KEY = 'bingo_accesible_prefs_v1';
+    const srAnnouncer = document.getElementById('sr-announcer');
+    const verbositySelect = document.getElementById('verbosity-mode');
+    const sayDistanceCheckbox = document.getElementById('opt-say-distance');
+    const soundCheckbox = document.getElementById('sound-enabled');
+    const btnTestSound = document.getElementById('btn-test-sound');
+
+    let audioCtx = null;
+    let announceTimer = null;
+
+    const prefs = {
+        verbosity: 'breve', // 'breve' | 'detallada'
+        sayDistance: true,
+        sound: true
+    };
+
+    function loadPrefs() {
+        try {
+            const raw = window.localStorage.getItem(PREFS_KEY);
+            if (!raw) {
+                return;
+            }
+            const parsed = JSON.parse(raw);
+            if (parsed.verbosity === 'breve' || parsed.verbosity === 'detallada') {
+                prefs.verbosity = parsed.verbosity;
+            }
+            if (typeof parsed.sayDistance === 'boolean') {
+                prefs.sayDistance = parsed.sayDistance;
+            }
+            if (typeof parsed.sound === 'boolean') {
+                prefs.sound = parsed.sound;
+            }
+        } catch (err) {
+            // Ignorar errores de almacenamiento
+        }
+    }
+
+    function savePrefs() {
+        try {
+            window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+        } catch (err) {
+            // Ignorar errores de almacenamiento
+        }
+    }
+
+    function syncPrefsUI() {
+        if (verbositySelect) {
+            verbositySelect.value = prefs.verbosity;
+        }
+        if (sayDistanceCheckbox) {
+            sayDistanceCheckbox.checked = prefs.sayDistance;
+        }
+        if (soundCheckbox) {
+            soundCheckbox.checked = prefs.sound;
+        }
+    }
+
+    function getAudioContext() {
+        if (!prefs.sound) {
+            return null;
+        }
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) {
+            return null;
+        }
+        if (!audioCtx) {
+            audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+        return audioCtx;
+    }
+
+    function playTone(freq, startOffset, duration, type, volume) {
+        const ctx = getAudioContext();
+        if (!ctx) {
+            return;
+        }
+        const now = ctx.currentTime + startOffset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type || 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(volume || 0.22, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+    }
+
+    function playHitSound() {
+        playTone(587.33, 0, 0.14, 'triangle', 0.25);
+        playTone(880.0, 0.11, 0.22, 'triangle', 0.28);
+    }
+
+    function playMissSound() {
+        playTone(220.0, 0, 0.12, 'sine', 0.12);
+    }
+
+    function playLineaSound() {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach(function (n, idx) {
+            playTone(n, idx * 0.11, 0.26, 'triangle', 0.28);
+        });
+    }
+
+    function playBingoSound() {
+        const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.51];
+        notes.forEach(function (n, idx) {
+            playTone(n, idx * 0.12, idx === notes.length - 1 ? 0.55 : 0.22, 'triangle', 0.3);
+        });
+    }
+
+    // Única función de anuncio para lector de pantalla (evita lecturas duplicadas)
+    function announce(message) {
+        if (!srAnnouncer) {
+            return;
+        }
+        if (announceTimer) {
+            window.clearTimeout(announceTimer);
+        }
+        srAnnouncer.textContent = '';
+        announceTimer = window.setTimeout(function () {
+            srAnnouncer.textContent = message;
+        }, 40);
+    }
+
+    loadPrefs();
+    syncPrefsUI();
+
+    if (verbositySelect) {
+        verbositySelect.addEventListener('change', function () {
+            prefs.verbosity = verbositySelect.value === 'detallada' ? 'detallada' : 'breve';
+            savePrefs();
+            announce('Verbalización cambiada a modo ' + prefs.verbosity + '.');
+        });
+    }
+
+    if (sayDistanceCheckbox) {
+        sayDistanceCheckbox.addEventListener('change', function () {
+            prefs.sayDistance = sayDistanceCheckbox.checked;
+            savePrefs();
+            announce(prefs.sayDistance ? 'Aviso de distancia a línea y bingo activado.' : 'Aviso de distancia a línea y bingo desactivado.');
+        });
+    }
+
+    if (soundCheckbox) {
+        soundCheckbox.addEventListener('change', function () {
+            prefs.sound = soundCheckbox.checked;
+            savePrefs();
+            announce(prefs.sound ? 'Sonido activado.' : 'Sonido desactivado.');
+        });
+    }
+
+    if (btnTestSound) {
+        btnTestSound.addEventListener('click', function () {
+            if (!prefs.sound) {
+                announce('El sonido está desactivado.');
+                return;
+            }
+            playHitSound();
+            announce('Sonido de aviso reproducido.');
+        });
+    }
+
+    const root = document.getElementById('bingo-app');
+    if (!root) {
+        return;
+    }
+
+    const cartonId = Number(root.dataset.cartonId);
+    const cartonBadge = root.dataset.cartonBadge || '';
+    const cartonTema = root.dataset.cartonTema || 'azul-rojo';
+
+    const STORAGE_KEY = 'bingo_accesible_carton_' + cartonId;
+
+    const form = document.getElementById('call-form');
+    const input = document.getElementById('numero-cantado');
+    const statusBanner = document.getElementById('status-banner');
+    const prizeBanner = document.getElementById('prize-banner');
+    const cardWrapper = document.getElementById('card-wrapper');
+
+    const countMarkedEl = document.getElementById('stat-marked');
+    const countRemainingEl = document.getElementById('stat-remaining');
+    const linesStatusEl = document.getElementById('stat-lines');
+    const historyListEl = document.getElementById('history-list');
+    const historyEmptyEl = document.getElementById('history-empty');
+
+    const linkHome = document.getElementById('link-home');
+    const btnUndo = document.getElementById('btn-undo');
+    const btnReadMissing = document.getElementById('btn-read-missing');
+    const btnCopyImage = document.getElementById('btn-copy-image');
+    const btnDownloadImage = document.getElementById('btn-download-image');
+    const btnShowBig = document.getElementById('btn-show-big');
+    const btnShowBigPrize = document.getElementById('btn-show-big-prize');
+    const prizeVerifyWrap = document.getElementById('prize-verify-wrap');
+    const bigCardDialog = document.getElementById('big-card-dialog');
+    const btnCloseBig = document.getElementById('btn-close-big');
+    const bigCardStatus = document.getElementById('big-card-status');
+    const bigCardImg = document.getElementById('big-card-img');
+    const bigCardNumbers = document.getElementById('big-card-numbers');
+    let lastBigTrigger = null;
+
+    const cellButtons = Array.from(document.querySelectorAll('.cell-btn'));
+    const cellMap = new Map();
+    const rowCells = [[], [], []];
+    const gridMatrix = [
+        Array(9).fill(null),
+        Array(9).fill(null),
+        Array(9).fill(null)
+    ];
+
+    cellButtons.forEach(function (btn) {
+        const num = Number(btn.dataset.num);
+        const row = Number(btn.dataset.row);
+        const col = Number(btn.dataset.col);
+        cellMap.set(num, btn);
+        rowCells[row].push(num);
+        gridMatrix[row][col] = num;
+    });
+
+    // Estado de la partida
+    let markedNumbers = new Set();
+    let calledHistory = []; // Lista de objetos { num: number, hit: boolean }
+    let lineClaimed = false; // Solo se puede cantar línea una vez
+    let firstLineRow = null; // Índice (0, 1 o 2) de la fila con la que se hizo línea
+    let bingoAnnounced = false;
+    let statusHideTimer = null;
+
+    function setStatusBanner(message, variant, autoHideMs) {
+        if (!statusBanner) {
+            return;
+        }
+        if (statusHideTimer) {
+            window.clearTimeout(statusHideTimer);
+            statusHideTimer = null;
+        }
+        statusBanner.hidden = false;
+        statusBanner.textContent = message;
+        statusBanner.className = 'status-banner' + (variant ? ' is-' + variant : '');
+
+        if (autoHideMs && autoHideMs > 0) {
+            statusHideTimer = window.setTimeout(function () {
+                statusBanner.textContent = '';
+                statusBanner.hidden = true;
+                statusHideTimer = null;
+            }, autoHideMs);
+        }
+    }
+
+    function saveState() {
+        try {
+            const payload = {
+                marked: Array.from(markedNumbers),
+                history: calledHistory,
+                lineClaimed: lineClaimed,
+                firstLineRow: firstLineRow,
+                bingoAnnounced: bingoAnnounced
+            };
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (err) {
+            // Ignorar errores de almacenamiento
+        }
+    }
+
+    function loadState() {
+        try {
+            const raw = window.localStorage.getItem(STORAGE_KEY);
+            if (!raw) {
+                return;
+            }
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed.marked)) {
+                parsed.marked.forEach(function (n) {
+                    if (cellMap.has(Number(n))) {
+                        markedNumbers.add(Number(n));
+                    }
+                });
+            }
+            if (Array.isArray(parsed.history)) {
+                calledHistory = parsed.history;
+            }
+            lineClaimed = Boolean(parsed.lineClaimed);
+            firstLineRow = typeof parsed.firstLineRow === 'number' ? parsed.firstLineRow : null;
+            bingoAnnounced = Boolean(parsed.bingoAnnounced);
+
+            // Compatibilidad con estados guardados anteriormente
+            if (!lineClaimed && Array.isArray(parsed.announcedLines) && parsed.announcedLines.length > 0) {
+                lineClaimed = true;
+                firstLineRow = Number(parsed.announcedLines[0]);
+            }
+        } catch (err) {
+            // Ignorar datos corruptos
+        }
+    }
+
+    function getCompletedRows() {
+        const completed = [];
+        rowCells.forEach(function (nums, rowIndex) {
+            const allMarked = nums.length > 0 && nums.every(function (n) {
+                return markedNumbers.has(n);
+            });
+            if (allMarked) {
+                completed.push(rowIndex);
+            }
+        });
+        return completed;
+    }
+
+    function getBestLineInfo() {
+        if (lineClaimed) {
+            return { missing: 0, rows: [] };
+        }
+        let minMissing = 5;
+        let bestRows = [];
+        rowCells.forEach(function (nums, rowIdx) {
+            let missing = 0;
+            nums.forEach(function (n) {
+                if (!markedNumbers.has(n)) {
+                    missing++;
+                }
+            });
+            if (missing < minMissing) {
+                minMissing = missing;
+                bestRows = [rowIdx];
+            } else if (missing === minMissing) {
+                bestRows.push(rowIdx);
+            }
+        });
+        return { missing: minMissing, rows: bestRows };
+    }
+
+    function formatBestRowsLabel(rows) {
+        if (rows.length === 1) {
+            return 'fila ' + (rows[0] + 1);
+        }
+        if (rows.length === 2) {
+            return 'filas ' + (rows[0] + 1) + ' y ' + (rows[1] + 1);
+        }
+        return '';
+    }
+
+    function getRemainingToBingo() {
+        return cellMap.size - markedNumbers.size;
+    }
+
+    function getMissingNumbersSorted() {
+        const missing = [];
+        cellMap.forEach(function (_btn, num) {
+            if (!markedNumbers.has(num)) {
+                missing.push(num);
+            }
+        });
+        missing.sort(function (a, b) { return a - b; });
+        return missing;
+    }
+
+    function formatNumbersConjunction(nums) {
+        if (nums.length === 0) {
+            return '';
+        }
+        if (nums.length === 1) {
+            return String(nums[0]);
+        }
+        if (nums.length === 2) {
+            return nums[0] + ' y ' + nums[1];
+        }
+        return nums.slice(0, -1).join(', ') + ' y ' + nums[nums.length - 1];
+    }
+
+    function buildDistancePhrase(justClaimedLine) {
+        const toBingo = getRemainingToBingo();
+        if (toBingo === 0) {
+            return '';
+        }
+
+        let bingoPart;
+        if (toBingo <= 2) {
+            const missingAll = getMissingNumbersSorted();
+            bingoPart = formatNumbersConjunction(missingAll) + ' para bingo';
+        } else {
+            bingoPart = toBingo + ' a bingo';
+        }
+
+        if (justClaimedLine || lineClaimed) {
+            return bingoPart;
+        }
+
+        const bestLine = getBestLineInfo();
+        const rowLabel = formatBestRowsLabel(bestLine.rows);
+        let linePart;
+
+        if (bestLine.missing === 1) {
+            const lineMissingNums = [];
+            bestLine.rows.forEach(function (r) {
+                rowCells[r].forEach(function (n) {
+                    if (!markedNumbers.has(n)) {
+                        lineMissingNums.push(n);
+                    }
+                });
+            });
+            linePart = formatNumbersConjunction(lineMissingNums) + ' para línea' + (rowLabel ? ' en ' + rowLabel : '');
+        } else {
+            linePart = rowLabel
+                ? bestLine.missing + ' a línea en ' + rowLabel
+                : bestLine.missing + ' a línea';
+        }
+
+        return linePart + ', ' + bingoPart;
+    }
+
+    function updateUI(recentNum) {
+        cellButtons.forEach(function (btn) {
+            const num = Number(btn.dataset.num);
+            const row = Number(btn.dataset.row) + 1;
+            const isMarked = markedNumbers.has(num);
+
+            btn.classList.toggle('is-marked', isMarked);
+            btn.setAttribute('aria-pressed', isMarked ? 'true' : 'false');
+            btn.setAttribute(
+                'aria-label',
+                'Número ' + num + ', fila ' + row + ', ' + (isMarked ? 'marcado' : 'sin marcar')
+            );
+
+            btn.classList.remove('is-recent');
+            if (recentNum === num && isMarked) {
+                void btn.offsetWidth;
+                btn.classList.add('is-recent');
+            }
+        });
+
+        const completedRows = getCompletedRows();
+        const isBingo = markedNumbers.size === cellMap.size;
+
+        [0, 1, 2].forEach(function (rowIdx) {
+            const tr = document.getElementById('fila-' + (rowIdx + 1));
+            if (tr) {
+                const isFirstLine = lineClaimed && firstLineRow === rowIdx;
+                tr.classList.toggle('row-linea', isFirstLine);
+            }
+        });
+
+        if (cardWrapper) {
+            cardWrapper.classList.toggle('bingo-completo', isBingo);
+        }
+
+        // Banner visual de premio (sin aria-live para no duplicar con #sr-announcer)
+        if (prizeBanner) {
+            if (isBingo) {
+                const msg = '¡BINGO! Cartón ' + cartonId + ' completo.';
+                prizeBanner.textContent = msg;
+                prizeBanner.setAttribute('aria-label', msg);
+                prizeBanner.className = 'prize-banner visible is-bingo';
+            } else if (lineClaimed && firstLineRow !== null) {
+                const msg = '¡LÍNEA! Completada en la fila ' + (firstLineRow + 1) + '.';
+                prizeBanner.textContent = msg;
+                prizeBanner.setAttribute('aria-label', msg);
+                prizeBanner.className = 'prize-banner visible is-linea';
+            } else {
+                prizeBanner.textContent = '';
+                prizeBanner.removeAttribute('aria-label');
+                prizeBanner.className = 'prize-banner';
+            }
+        }
+
+        if (prizeVerifyWrap) {
+            prizeVerifyWrap.hidden = !(isBingo || (lineClaimed && firstLineRow !== null));
+        }
+
+        // Estadísticas
+        const total = cellMap.size;
+        const markedCount = markedNumbers.size;
+        const toBingo = getRemainingToBingo();
+        const bestLine = getBestLineInfo();
+
+        if (countMarkedEl) {
+            countMarkedEl.textContent = markedCount + ' de ' + total;
+        }
+        if (countRemainingEl) {
+            if (isBingo) {
+                countRemainingEl.textContent = '¡Cartón completo!';
+            } else if (lineClaimed) {
+                countRemainingEl.textContent = toBingo + ' a bingo';
+            } else {
+                const rowLabel = formatBestRowsLabel(bestLine.rows);
+                countRemainingEl.textContent =
+                    bestLine.missing + ' a línea' + (rowLabel ? ' (' + rowLabel + ')' : '') + ' · ' + toBingo + ' a bingo';
+            }
+        }
+        if (linesStatusEl) {
+            if (isBingo) {
+                linesStatusEl.textContent = '¡Bingo!';
+            } else if (lineClaimed && firstLineRow !== null) {
+                linesStatusEl.textContent = 'Línea cantada (Fila ' + (firstLineRow + 1) + ')';
+            } else {
+                linesStatusEl.textContent = 'Sin línea todavía';
+            }
+        }
+
+        // Historial
+        if (historyListEl && historyEmptyEl) {
+            historyListEl.innerHTML = '';
+            if (calledHistory.length === 0) {
+                historyEmptyEl.style.display = 'block';
+            } else {
+                historyEmptyEl.style.display = 'none';
+                calledHistory.slice().reverse().forEach(function (entry) {
+                    const li = document.createElement('li');
+                    li.className = 'history-chip' + (entry.hit ? ' is-hit' : '');
+                    li.textContent = String(entry.num);
+                    li.setAttribute(
+                        'aria-label',
+                        entry.num + (entry.hit ? ', en el cartón' : ', no está en el cartón')
+                    );
+                    historyListEl.appendChild(li);
+                });
+            }
+        }
+
+        if (btnUndo) {
+            btnUndo.disabled = calledHistory.length === 0;
+        }
+    }
+
+    function evaluateHitAndAnnounce(num, row) {
+        const completedRows = getCompletedRows();
+        const isBingo = markedNumbers.size === cellMap.size;
+        let justClaimedLine = false;
+
+        if (!lineClaimed && completedRows.length > 0) {
+            lineClaimed = true;
+            firstLineRow = completedRows[0];
+            justClaimedLine = true;
+        }
+
+        updateUI(num);
+        saveState();
+
+        const distance = prefs.sayDistance ? buildDistancePhrase(justClaimedLine) : '';
+
+        if (isBingo && !bingoAnnounced) {
+            bingoAnnounced = true;
+            saveState();
+            playBingoSound();
+            const speech = prefs.verbosity === 'breve'
+                ? 'Sí. ¡Bingo! Cartón completo.'
+                : 'Sí, tienes el ' + num + ' en la fila ' + row + '. ¡Bingo! Has completado el cartón ' + cartonId + '.';
+            setStatusBanner(speech, 'hit');
+            announce(speech);
+            return;
+        }
+
+        if (justClaimedLine) {
+            playLineaSound();
+            const speech = prefs.verbosity === 'breve'
+                ? 'Sí. ¡Línea!' + (distance ? ' ' + distance + '.' : '')
+                : 'Sí, tienes el ' + num + ' en la fila ' + row + '. ¡Línea en la fila ' + (firstLineRow + 1) + '!' + (distance ? ' ' + distance + '.' : '');
+            setStatusBanner(speech, 'hit');
+            announce(speech);
+            return;
+        }
+
+        playHitSound();
+        let speech;
+        if (prefs.verbosity === 'breve') {
+            speech = distance ? 'Sí, ' + distance + '.' : 'Sí.';
+        } else {
+            speech = 'Sí, tienes el ' + num + ' en la fila ' + row + '.' + (distance ? ' ' + distance + '.' : '');
+        }
+        setStatusBanner(speech, 'hit');
+        announce(speech);
+    }
+
+    function evaluateMissAndAnnounce(num) {
+        updateUI(null);
+        saveState();
+        playMissSound();
+        const speech = prefs.verbosity === 'breve'
+            ? 'No.'
+            : 'No, el ' + num + ' no está en tu cartón.';
+        setStatusBanner(speech, 'miss');
+        announce(speech);
+    }
+
+    function syncLineStateAfterUnmark() {
+        const completedNow = getCompletedRows();
+        if (completedNow.length === 0) {
+            lineClaimed = false;
+            firstLineRow = null;
+        } else if (firstLineRow !== null && completedNow.indexOf(firstLineRow) === -1) {
+            firstLineRow = completedNow[0];
+        }
+        if (markedNumbers.size < cellMap.size) {
+            bingoAnnounced = false;
+        }
+    }
+
+    function handleCalledNumber(num) {
+        if (!Number.isInteger(num) || num < 1 || num > 90) {
+            const errMsg = 'Introduce un número válido entre 1 y 90.';
+            setStatusBanner(errMsg, 'warn');
+            announce(errMsg);
+            return;
+        }
+
+        const alreadyCalled = calledHistory.some(function (e) {
+            return e.num === num;
+        });
+
+        if (alreadyCalled) {
+            const hasIt = cellMap.has(num);
+            const dupMsg = 'El ' + num + ' ya salió' + (hasIt ? ' y está marcado.' : '.');
+            setStatusBanner(dupMsg, 'warn');
+            announce(dupMsg);
+            return;
+        }
+
+        const isHit = cellMap.has(num);
+        calledHistory.push({ num: num, hit: isHit });
+
+        if (isHit) {
+            markedNumbers.add(num);
+            const row = Number(cellMap.get(num).dataset.row) + 1;
+            evaluateHitAndAnnounce(num, row);
+        } else {
+            evaluateMissAndAnnounce(num);
+        }
+    }
+
+    // Dibujar el cartón actual en un Canvas PNG para copiar o descargar
+    function renderCardToCanvas() {
+        const width = 960;
+        const height = 470;
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+
+        const isRedTheme = cartonTema === 'rojo-azul';
+        const borderColor = isRedTheme ? '#991b1b' : '#1e3a8a';
+        const emptyCellColor = isRedTheme ? '#1e3a8a' : '#991b1b';
+        const isBingo = markedNumbers.size === cellMap.size;
+
+        // Fondo
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+
+        // Borde exterior
+        ctx.strokeStyle = isBingo ? '#166534' : borderColor;
+        ctx.lineWidth = 10;
+        ctx.strokeRect(10, 10, width - 20, height - 20);
+
+        // Cabecera
+        ctx.fillStyle = '#111827';
+        ctx.font = 'bold 30px system-ui, -apple-system, Segoe UI, Arial, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('¡Bingo! — Cartón ' + cartonId + (cartonBadge ? ' (' + cartonBadge + ')' : ''), 34, 48);
+
+        // Estado a la derecha de la cabecera
+        let badgeText = markedNumbers.size + ' / 15 marcados';
+        let badgeBg = '#e2e8f0';
+        let badgeFg = '#1e293b';
+        if (isBingo) {
+            badgeText = '¡BINGO! CARTÓN COMPLETO';
+            badgeBg = '#166534';
+            badgeFg = '#ffffff';
+        } else if (lineClaimed && firstLineRow !== null) {
+            badgeText = '¡LÍNEA! (Fila ' + (firstLineRow + 1) + ') · ' + markedNumbers.size + '/15';
+            badgeBg = '#fde047';
+            badgeFg = '#713f12';
+        }
+
+        ctx.font = 'bold 20px system-ui, -apple-system, Segoe UI, Arial, sans-serif';
+        const badgeW = ctx.measureText(badgeText).width + 32;
+        const badgeX = width - 34 - badgeW;
+        ctx.fillStyle = badgeBg;
+        ctx.fillRect(badgeX, 28, badgeW, 38);
+        ctx.fillStyle = badgeFg;
+        ctx.textAlign = 'center';
+        ctx.fillText(badgeText, badgeX + badgeW / 2, 48);
+
+        // Cuadrícula 3x9
+        const gridX = 34;
+        const gridY = 86;
+        const cellW = (width - 68) / 9;
+        const cellH = 110;
+
+        for (let r = 0; r < 3; r++) {
+            const isLineRow = lineClaimed && firstLineRow === r;
+            for (let c = 0; c < 9; c++) {
+                const x = gridX + c * cellW;
+                const y = gridY + r * cellH;
+                const val = gridMatrix[r][c];
+
+                if (val === null) {
+                    ctx.fillStyle = emptyCellColor;
+                    ctx.fillRect(x, y, cellW, cellH);
+
+                    ctx.fillStyle = '#fde047';
+                    ctx.font = 'bold 42px system-ui, Arial, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('★', x + cellW / 2, y + cellH / 2 + 2);
+                } else {
+                    const isMarked = markedNumbers.has(val);
+                    ctx.fillStyle = isMarked ? '#166534' : '#f8fafc';
+                    ctx.fillRect(x, y, cellW, cellH);
+
+                    ctx.fillStyle = isMarked ? '#ffffff' : '#475569';
+                    ctx.font = (isMarked ? '900 50px' : '700 42px') + ' system-ui, -apple-system, Segoe UI, Arial, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(String(val), x + cellW / 2, y + cellH / 2 + 2);
+
+                    if (isMarked) {
+                        ctx.fillStyle = '#fef08a';
+                        ctx.font = 'bold 26px system-ui, Arial, sans-serif';
+                        ctx.textAlign = 'right';
+                        ctx.fillText('✓', x + cellW - 10, y + 24);
+                    }
+                }
+
+                // Borde de celda (ámbar intenso en la fila de línea, contraste AA)
+                ctx.strokeStyle = isLineRow ? '#a16207' : '#475569';
+                ctx.lineWidth = isLineRow ? 6 : 2;
+                ctx.strokeRect(x, y, cellW, cellH);
+            }
+        }
+
+        // Pie de imagen
+        ctx.fillStyle = '#4b5563';
+        ctx.font = '18px system-ui, -apple-system, Segoe UI, Arial, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const markedSorted = Array.from(markedNumbers).sort(function (a, b) { return a - b; });
+        const footerText = markedSorted.length > 0
+            ? 'Marcados: ' + markedSorted.join(', ')
+            : 'Sin números marcados todavía';
+        ctx.fillText(footerText, 34, height - 30);
+
+        return canvas;
+    }
+
+    function triggerDownloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.setTimeout(function () {
+            URL.revokeObjectURL(url);
+        }, 1500);
+    }
+
+    function copyCardAsImage() {
+        const canvas = renderCardToCanvas();
+        canvas.toBlob(function (blob) {
+            if (!blob) {
+                const msg = 'No se pudo generar la imagen del cartón.';
+                setStatusBanner(msg, 'warn');
+                announce(msg);
+                return;
+            }
+
+            if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof window.ClipboardItem === 'function') {
+                const item = new window.ClipboardItem({ 'image/png': blob });
+                navigator.clipboard.write([item]).then(function () {
+                    const msg = 'Imagen del cartón ' + cartonId + ' copiada al portapapeles.';
+                    setStatusBanner(msg, 'hit');
+                    announce(msg);
+                }).catch(function () {
+                    triggerDownloadBlob(blob, 'bingo-carton-' + cartonId + '.png');
+                    const msg = 'El navegador no permitió copiar la imagen; se ha descargado como archivo PNG.';
+                    setStatusBanner(msg, 'warn');
+                    announce(msg);
+                });
+            } else {
+                triggerDownloadBlob(blob, 'bingo-carton-' + cartonId + '.png');
+                const msg = 'Este navegador no soporta copiar imágenes al portapapeles; se ha descargado el cartón como PNG.';
+                setStatusBanner(msg, 'warn');
+                announce(msg);
+            }
+        }, 'image/png');
+    }
+
+    function downloadCardAsImage() {
+        const canvas = renderCardToCanvas();
+        canvas.toBlob(function (blob) {
+            if (!blob) {
+                return;
+            }
+            triggerDownloadBlob(blob, 'bingo-carton-' + cartonId + '.png');
+            const msg = 'Imagen del cartón ' + cartonId + ' descargada.';
+            setStatusBanner(msg, 'hit');
+            announce(msg);
+        }, 'image/png');
+    }
+
+    // Eventos del formulario
+    if (form && input) {
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            const rawValue = input.value.trim();
+            if (rawValue === '') {
+                const msg = 'Escribe un número del 1 al 90.';
+                setStatusBanner(msg, 'warn');
+                announce(msg);
+                input.focus();
+                return;
+            }
+            const num = Number(rawValue);
+            handleCalledNumber(num);
+            input.value = '';
+            input.focus();
+        });
+    }
+
+    // Marcar o desmarcar directamente en una casilla
+    cellButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const num = Number(btn.dataset.num);
+            const row = Number(btn.dataset.row) + 1;
+
+            if (markedNumbers.has(num)) {
+                markedNumbers.delete(num);
+                syncLineStateAfterUnmark();
+                calledHistory = calledHistory.filter(function (e) { return e.num !== num; });
+                updateUI(null);
+                saveState();
+                const msg = 'Número ' + num + ' desmarcado.';
+                setStatusBanner(msg, 'miss');
+                announce(msg);
+            } else {
+                markedNumbers.add(num);
+                if (!calledHistory.some(function (e) { return e.num === num; })) {
+                    calledHistory.push({ num: num, hit: true });
+                }
+                evaluateHitAndAnnounce(num, row);
+            }
+        });
+    });
+
+    // Deshacer último número
+    if (btnUndo) {
+        btnUndo.addEventListener('click', function () {
+            if (calledHistory.length === 0) {
+                return;
+            }
+            const last = calledHistory.pop();
+            if (last.hit) {
+                markedNumbers.delete(last.num);
+                syncLineStateAfterUnmark();
+            }
+            updateUI(null);
+            saveState();
+            const msg = 'Deshecho el número ' + last.num + '.';
+            setStatusBanner(msg, 'miss');
+            announce(msg);
+            if (input) {
+                input.focus();
+            }
+        });
+    }
+
+    // Enlace principal "¡Bingo para todos!": preguntar antes de volver al principio
+    if (linkHome) {
+        linkHome.addEventListener('click', function (event) {
+            event.preventDefault();
+            const confirmed = window.confirm('¿Seguro que quieres volver al principio? Se reiniciará la partida actual.');
+            if (!confirmed) {
+                return;
+            }
+            markedNumbers.clear();
+            calledHistory = [];
+            lineClaimed = false;
+            firstLineRow = null;
+            bingoAnnounced = false;
+            try {
+                window.localStorage.removeItem(STORAGE_KEY);
+            } catch (err) {
+                // Ignorar errores de almacenamiento
+            }
+            window.location.href = linkHome.getAttribute('href') || 'index.php';
+        });
+    }
+
+    // Leer qué números faltan (línea/s más cercana/s con sus números + números para bingo; desaparece en 10 s)
+    if (btnReadMissing) {
+        btnReadMissing.addEventListener('click', function () {
+            const missingAll = [];
+            cellMap.forEach(function (_btn, num) {
+                if (!markedNumbers.has(num)) {
+                    missingAll.push(num);
+                }
+            });
+            missingAll.sort(function (a, b) { return a - b; });
+
+            let msg;
+            if (missingAll.length === 0) {
+                msg = 'No te falta ningún número, ¡tienes bingo!';
+            } else if (lineClaimed) {
+                const bingoLabel = missingAll.length === 1 ? 'falta 1 número' : 'faltan ' + missingAll.length + ' números';
+                msg = 'La línea ya está cantada. Para bingo te ' + bingoLabel + ': ' + missingAll.join(', ') + '.';
+            } else {
+                const bestLine = getBestLineInfo();
+                let linePart;
+
+                if (bestLine.rows.length === 1) {
+                    const r = bestLine.rows[0];
+                    const rowMissing = rowCells[r]
+                        .filter(function (n) { return !markedNumbers.has(n); })
+                        .sort(function (a, b) { return a - b; });
+                    const lineLabel = bestLine.missing === 1 ? 'falta 1 número' : 'faltan ' + bestLine.missing + ' números';
+                    linePart = 'Para línea te ' + lineLabel + ' en la fila ' + (r + 1) + ': ' + rowMissing.join(', ') + '.';
+                } else {
+                    const numWord = bestLine.missing === 1 ? 'número' : 'números';
+                    const details = bestLine.rows.map(function (r) {
+                        const rowMissing = rowCells[r]
+                            .filter(function (n) { return !markedNumbers.has(n); })
+                            .sort(function (a, b) { return a - b; });
+                        return 'En la fila ' + (r + 1) + ': ' + rowMissing.join(', ') + '.';
+                    });
+                    linePart = 'Para línea hay empate a ' + bestLine.missing + ' ' + numWord + '. ' + details.join(' ');
+                }
+
+                const bingoLabel = missingAll.length === 1 ? 'falta 1 número' : 'faltan ' + missingAll.length + ' números';
+                msg = linePart + ' Para bingo te ' + bingoLabel + ': ' + missingAll.join(', ') + '.';
+            }
+
+            setStatusBanner(msg, 'miss', 10000);
+            announce(msg);
+        });
+    }
+
+    function openBigCardView(trigger) {
+        if (!bigCardDialog) {
+            return;
+        }
+        lastBigTrigger = trigger || null;
+        const isBingo = markedNumbers.size === cellMap.size;
+        const canvas = renderCardToCanvas();
+
+        if (bigCardImg) {
+            bigCardImg.src = canvas.toDataURL('image/png');
+        }
+
+        if (bigCardStatus) {
+            if (isBingo) {
+                bigCardStatus.textContent = '¡BINGO! Cartón ' + cartonId + ' completo (15 de 15)';
+                bigCardStatus.className = 'big-card-status is-bingo';
+            } else if (lineClaimed && firstLineRow !== null) {
+                bigCardStatus.textContent = '¡LÍNEA! Fila ' + (firstLineRow + 1) + ' completada (' + markedNumbers.size + ' de 15 marcados)';
+                bigCardStatus.className = 'big-card-status is-linea';
+            } else {
+                bigCardStatus.textContent = 'Cartón ' + cartonId + ' — ' + markedNumbers.size + ' de 15 números marcados';
+                bigCardStatus.className = 'big-card-status';
+            }
+        }
+
+        if (bigCardNumbers) {
+            const markedSorted = Array.from(markedNumbers).sort(function (a, b) { return a - b; });
+            let html = '';
+            if (lineClaimed && firstLineRow !== null && !isBingo) {
+                const lineNums = rowCells[firstLineRow].slice().sort(function (a, b) { return a - b; });
+                html += '<p class="big-nums-line"><strong>Línea (Fila ' + (firstLineRow + 1) + '):</strong> ' + lineNums.join(' · ') + '</p>';
+            }
+            if (markedSorted.length > 0) {
+                html += '<p class="big-nums-all"><strong>Marcados (' + markedSorted.length + '):</strong> ' + markedSorted.join(' · ') + '</p>';
+            } else {
+                html += '<p class="big-nums-all">Todavía no hay números marcados.</p>';
+            }
+            bigCardNumbers.innerHTML = html;
+        }
+
+        if (typeof bigCardDialog.showModal === 'function') {
+            bigCardDialog.showModal();
+        } else {
+            bigCardDialog.setAttribute('open', 'open');
+        }
+        if (btnCloseBig) {
+            btnCloseBig.focus();
+        }
+    }
+
+    function closeBigCardView() {
+        if (!bigCardDialog) {
+            return;
+        }
+        if (typeof bigCardDialog.close === 'function') {
+            bigCardDialog.close();
+        } else {
+            bigCardDialog.removeAttribute('open');
+        }
+        if (lastBigTrigger) {
+            lastBigTrigger.focus();
+        }
+    }
+
+    // Copiar / descargar / mostrar en grande
+    if (btnShowBig) {
+        btnShowBig.addEventListener('click', function () {
+            openBigCardView(btnShowBig);
+        });
+    }
+    if (btnShowBigPrize) {
+        btnShowBigPrize.addEventListener('click', function () {
+            openBigCardView(btnShowBigPrize);
+        });
+    }
+    if (btnCloseBig) {
+        btnCloseBig.addEventListener('click', closeBigCardView);
+    }
+    if (bigCardDialog) {
+        bigCardDialog.addEventListener('cancel', function () {
+            if (lastBigTrigger) {
+                window.setTimeout(function () { lastBigTrigger.focus(); }, 0);
+            }
+        });
+    }
+    if (btnCopyImage) {
+        btnCopyImage.addEventListener('click', copyCardAsImage);
+    }
+    if (btnDownloadImage) {
+        btnDownloadImage.addEventListener('click', downloadCardAsImage);
+    }
+
+    // Inicializar estado guardado e interfaz
+    loadState();
+    updateUI(null);
+    if (input) {
+        input.focus();
+    }
+})();

@@ -1,0 +1,8 @@
+# Datos generados en tiempo de ejecución en el servidor
+cartones_data.json
+cartones_custom.json
+
+# Archivos temporales y del sistema
+.DS_Store
+Thumbs.db
+*.log
