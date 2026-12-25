@@ -377,7 +377,7 @@ function format_carton_badge(array $carton): string
 
             <!-- HERRAMIENTAS Y AYUDA EN LA PARTE INFERIOR -->
             <section class="intro-panel config-footer-panel" aria-labelledby="titulo-herramientas-ayuda">
-                <div id="sr-announcer" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+                <div id="sr-announcer" class="sr-only"></div>
                 <h2 id="titulo-herramientas-ayuda">Herramientas y ayuda</h2>
 
                 <div class="tools-help-bar">
@@ -519,8 +519,8 @@ function format_carton_badge(array $carton): string
                 data-carton-badge="<?= htmlspecialchars($badgeSelected, ENT_QUOTES, 'UTF-8') ?>"
                 data-carton-tema="<?= htmlspecialchars($selectedCarton['tema'], ENT_QUOTES, 'UTF-8') ?>"
             >
-                <!-- Única región ARIA live para evitar anuncios duplicados en el lector de pantalla -->
-                <div id="sr-announcer" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+                <!-- Contenedor único de alertas ARIA para interrumpir al lector sin duplicados -->
+                <div id="sr-announcer" class="sr-only"></div>
 
                 <!-- Aviso visual de Línea o Bingo (sin aria-live propio para no duplicar anuncios) -->
                 <div id="prize-banner" class="prize-banner"></div>
