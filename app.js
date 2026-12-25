@@ -77,6 +77,7 @@
 
     let audioCtx = null;
     let announceTimer = null;
+    let announceToggle = false;
 
     const prefs = {
         accessibility: true,
@@ -196,18 +197,28 @@
         });
     }
 
-    // Única función de anuncio para lector de pantalla (evita lecturas duplicadas)
-    function announce(message) {
+    // Única función de anuncio para lector de pantalla:
+    // Usa role="alert" + texto alternado para interrumpir inmediatamente al lector (incluso si se repite "No.")
+    function announce(message, delayMs) {
         if (!srAnnouncer) {
             return;
         }
         if (announceTimer) {
             window.clearTimeout(announceTimer);
+            announceTimer = null;
         }
-        srAnnouncer.textContent = '';
+        srAnnouncer.innerHTML = '';
+        announceToggle = !announceToggle;
+        const text = announceToggle ? message : (message + '\u200B');
+        const wait = typeof delayMs === 'number' ? delayMs : 120;
+
         announceTimer = window.setTimeout(function () {
-            srAnnouncer.textContent = message;
-        }, 40);
+            const alertNode = document.createElement('span');
+            alertNode.setAttribute('role', 'alert');
+            alertNode.textContent = text;
+            srAnnouncer.appendChild(alertNode);
+            announceTimer = null;
+        }, wait);
     }
 
     loadPrefs();
