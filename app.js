@@ -16,7 +16,7 @@
         });
     }
 
-    // Selector de modalidad (90 bolas / 80 bolas) en formularios manual y de edición
+    // Selector de modalidad (90 bolas / 80 bolas 4x4 / 80 bolas 4x5) en formularios manual y de edición
     Array.from(document.querySelectorAll('[data-tipo-toggle]')).forEach(function (selectEl) {
         const prefix = selectEl.dataset.tipoToggle;
         const fila4Wrap = document.getElementById(prefix + '-fila4-wrap');
@@ -27,22 +27,39 @@
         const f3 = document.getElementById(prefix + '-fila3');
 
         function updateTipoFields() {
-            const is80 = selectEl.value === '80';
+            const val = selectEl.value;
+            const has4Rows = (val === '80' || val === '80_5');
             if (fila4Wrap) {
-                fila4Wrap.hidden = !is80;
+                fila4Wrap.hidden = !has4Rows;
             }
             if (fila4Input) {
-                fila4Input.required = is80;
+                fila4Input.required = has4Rows;
             }
             if (helpEl) {
-                helpEl.textContent = is80
-                    ? 'Introduce exactamente 4 números por fila (del 1 al 80), separados por comas o espacios, uno por columna (1-20, 21-40, 41-60, 61-80).'
-                    : 'Introduce exactamente 5 números por fila (del 1 al 90), separados por comas o espacios, sin repetir números ni repetir columna en la misma fila.';
+                if (val === '80') {
+                    helpEl.textContent = 'Introduce exactamente 4 números por fila (del 1 al 80), separados por comas o espacios, uno por columna (1-20, 21-40, 41-60, 61-80).';
+                } else if (val === '80_5') {
+                    helpEl.textContent = 'Introduce exactamente 5 números por fila (del 1 al 80), separados por comas o espacios, sin repetir números en el cartón (4 filas × 5 números = 20 números).';
+                } else {
+                    helpEl.textContent = 'Introduce exactamente 5 números por fila (del 1 al 90), separados por comas o espacios, sin repetir números ni repetir columna en la misma fila.';
+                }
             }
             if (prefix === 'manual' && f1 && f2 && f3) {
-                f1.placeholder = is80 ? 'Ej. 3, 24, 45, 62' : 'Ej. 3, 21, 45, 62, 80';
-                f2.placeholder = is80 ? 'Ej. 8, 29, 51, 70' : 'Ej. 11, 34, 52, 70, 84';
-                f3.placeholder = is80 ? 'Ej. 14, 33, 55, 74' : 'Ej. 8, 29, 48, 67, 90';
+                if (val === '80') {
+                    f1.placeholder = 'Ej. 3, 24, 45, 62';
+                    f2.placeholder = 'Ej. 8, 29, 51, 70';
+                    f3.placeholder = 'Ej. 14, 33, 55, 74';
+                    if (fila4Input) { fila4Input.placeholder = 'Ej. 19, 39, 59, 79'; }
+                } else if (val === '80_5') {
+                    f1.placeholder = 'Ej. 3, 18, 34, 52, 71';
+                    f2.placeholder = 'Ej. 7, 22, 40, 58, 74';
+                    f3.placeholder = 'Ej. 11, 27, 45, 63, 77';
+                    if (fila4Input) { fila4Input.placeholder = 'Ej. 15, 31, 49, 68, 80'; }
+                } else {
+                    f1.placeholder = 'Ej. 3, 21, 45, 62, 80';
+                    f2.placeholder = 'Ej. 11, 34, 52, 70, 84';
+                    f3.placeholder = 'Ej. 8, 29, 48, 67, 90';
+                }
             }
         }
 

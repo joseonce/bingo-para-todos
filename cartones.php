@@ -339,15 +339,15 @@ function get_base_cartones_raw(): array
  */
 function normalize_raw_carton(array $item): array
 {
-    $tipo = isset($item['tipo']) && in_array((string)$item['tipo'], ['90', '80', 'custom'], true)
+    $tipo = isset($item['tipo']) && in_array((string)$item['tipo'], ['90', '80', '80_5', 'custom'], true)
         ? (string)$item['tipo']
         : '90';
-    $defaultMax = $tipo === '80' ? 80 : 90;
+    $defaultMax = ($tipo === '80' || $tipo === '80_5') ? 80 : 90;
     $maxBola = isset($item['max_bola']) ? (int)$item['max_bola'] : $defaultMax;
     if ($maxBola < 1 || $maxBola > 99) {
         $maxBola = $defaultMax;
     }
-    $defaultCols = $tipo === '80' ? 4 : 9;
+    $defaultCols = $tipo === '80' ? 4 : ($tipo === '80_5' ? 5 : 9);
     $cols = isset($item['cols']) ? (int)$item['cols'] : $defaultCols;
     if ($cols < 1 || $cols > 12) {
         $cols = $defaultCols;
@@ -503,6 +503,34 @@ function get_next_carton_id(): int
  */
 function validate_carton_filas(array $filas, string $tipo = '90'): array
 {
+    if ($tipo === '80_5') {
+        if (count($filas) !== 4) {
+            return [false, 'Un cartón de 80 bolas (4×5) debe tener exactamente 4 filas.'];
+        }
+        $seenAll = [];
+        $cleanFilas = [];
+        foreach ($filas as $rIdx => $fila) {
+            $rowNum = $rIdx + 1;
+            if (!is_array($fila) || count($fila) !== 5) {
+                return [false, "La fila {$rowNum} debe tener exactamente 5 números."];
+            }
+            $cleanRow = [];
+            foreach ($fila as $val) {
+                $n = (int)$val;
+                if ($n < 1 || $n > 80) {
+                    return [false, "El número {$n} de la fila {$rowNum} no está entre 1 y 80."];
+                }
+                if (isset($seenAll[$n])) {
+                    return [false, "El número {$n} está repetido en el cartón."];
+                }
+                $seenAll[$n] = true;
+                $cleanRow[] = $n;
+            }
+            $cleanFilas[] = $cleanRow;
+        }
+        return [true, $cleanFilas];
+    }
+
     if ($tipo === '80') {
         if (count($filas) !== 4) {
             return [false, 'Un cartón de 80 bolas estándar debe tener exactamente 4 filas.'];
@@ -720,7 +748,7 @@ function generate_random_carton80_filas(): array
  */
 function save_new_custom_carton(array $filas, string $origen, string $tema = 'azul-rojo', string $tipo = '90'): array
 {
-    $tipoClean = ($tipo === '80') ? '80' : '90';
+    $tipoClean = in_array($tipo, ['90', '80', '80_5'], true) ? $tipo : '90';
     [$valid, $result] = validate_carton_filas($filas, $tipoClean);
     if (!$valid) {
         return [false, (string)$result];
@@ -731,8 +759,8 @@ function save_new_custom_carton(array $filas, string $origen, string $tema = 'az
 
     $rawAll[$nextId] = [
         'tipo' => $tipoClean,
-        'max_bola' => $tipoClean === '80' ? 80 : 90,
-        'cols' => $tipoClean === '80' ? 4 : 9,
+        'max_bola' => ($tipoClean === '80' || $tipoClean === '80_5') ? 80 : 90,
+        'cols' => $tipoClean === '80' ? 4 : ($tipoClean === '80_5' ? 5 : 9),
         'tira' => 0,
         'tema' => ($tema === 'rojo-azul') ? 'rojo-azul' : 'azul-rojo',
         'origen' => $origen,
@@ -759,15 +787,17 @@ function update_existing_carton(int $id, array $filas, string $tema, ?string $ti
         return [false, "El cartón {$id} no existe."];
     }
 
-    $targetTipo = $tipo !== null ? (($tipo === '80') ? '80' : '90') : (string)$rawAll[$id]['tipo'];
+    $targetTipo = $tipo !== null
+        ? (in_array($tipo, ['90', '80', '80_5'], true) ? $tipo : '90')
+        : (string)$rawAll[$id]['tipo'];
     [$valid, $result] = validate_carton_filas($filas, $targetTipo);
     if (!$valid) {
         return [false, (string)$result];
     }
 
     $rawAll[$id]['tipo'] = $targetTipo;
-    $rawAll[$id]['max_bola'] = $targetTipo === '80' ? 80 : 90;
-    $rawAll[$id]['cols'] = $targetTipo === '80' ? 4 : 9;
+    $rawAll[$id]['max_bola'] = ($targetTipo === '80' || $targetTipo === '80_5') ? 80 : 90;
+    $rawAll[$id]['cols'] = $targetTipo === '80' ? 4 : ($targetTipo === '80_5' ? 5 : 9);
     $rawAll[$id]['filas'] = $result;
     $rawAll[$id]['tema'] = ($tema === 'rojo-azul') ? 'rojo-azul' : 'azul-rojo';
     if ($rawAll[$id]['origen'] === 'Original') {

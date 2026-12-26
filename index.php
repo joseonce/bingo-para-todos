@@ -39,7 +39,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $formError = (string)$res;
     } elseif ($accion === 'crear_manual') {
-        $manualValues['tipo'] = (isset($_POST['tipo']) && $_POST['tipo'] === '80') ? '80' : '90';
+        $rawTipo = isset($_POST['tipo']) ? (string)$_POST['tipo'] : '90';
+        $manualValues['tipo'] = in_array($rawTipo, ['90', '80', '80_5'], true) ? $rawTipo : '90';
         $manualValues['fila1'] = isset($_POST['fila1']) ? trim((string)$_POST['fila1']) : '';
         $manualValues['fila2'] = isset($_POST['fila2']) ? trim((string)$_POST['fila2']) : '';
         $manualValues['fila3'] = isset($_POST['fila3']) ? trim((string)$_POST['fila3']) : '';
@@ -51,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             parse_fila_input($manualValues['fila2']),
             parse_fila_input($manualValues['fila3']),
         ];
-        if ($manualValues['tipo'] === '80') {
+        if ($manualValues['tipo'] === '80' || $manualValues['tipo'] === '80_5') {
             $filasInput[] = parse_fila_input($manualValues['fila4']);
         }
 
@@ -63,7 +64,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $formError = (string)$res;
     } elseif ($accion === 'editar_carton') {
         $editId = isset($_POST['id']) ? (int)$_POST['id'] : 0;
-        $editTipo = (isset($_POST['tipo']) && $_POST['tipo'] === '80') ? '80' : '90';
+        $rawEditTipo = isset($_POST['tipo']) ? (string)$_POST['tipo'] : '90';
+        $editTipo = in_array($rawEditTipo, ['90', '80', '80_5'], true) ? $rawEditTipo : '90';
         $editValues = [
             'id' => $editId,
             'tipo' => $editTipo,
@@ -79,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             parse_fila_input($editValues['fila2']),
             parse_fila_input($editValues['fila3']),
         ];
-        if ($editTipo === '80') {
+        if ($editTipo === '80' || $editTipo === '80_5') {
             $filasInput[] = parse_fila_input($editValues['fila4']);
         }
 
@@ -116,7 +118,7 @@ if ($isManageMode) {
             $cEdit = $cartones[$editingId];
             $editValues = [
                 'id' => $editingId,
-                'tipo' => $cEdit['tipo'] === '80' ? '80' : '90',
+                'tipo' => in_array((string)$cEdit['tipo'], ['90', '80', '80_5'], true) ? (string)$cEdit['tipo'] : '90',
                 'fila1' => isset($cEdit['filas_raw'][0]) ? implode(', ', $cEdit['filas_raw'][0]) : '',
                 'fila2' => isset($cEdit['filas_raw'][1]) ? implode(', ', $cEdit['filas_raw'][1]) : '',
                 'fila3' => isset($cEdit['filas_raw'][2]) ? implode(', ', $cEdit['filas_raw'][2]) : '',
@@ -241,6 +243,7 @@ function format_carton_sr_numbers(array $carton): string
                                 <select id="edit-tipo" name="tipo" class="select-input" data-tipo-toggle="edit">
                                     <option value="90"<?= $editValues['tipo'] === '90' ? ' selected' : '' ?>>90 bolas (3 filas × 5 números)</option>
                                     <option value="80"<?= $editValues['tipo'] === '80' ? ' selected' : '' ?>>80 bolas (4 filas × 4 números)</option>
+                                    <option value="80_5"<?= $editValues['tipo'] === '80_5' ? ' selected' : '' ?>>80 bolas (4 filas × 5 números)</option>
                                 </select>
                             </div>
                             <div class="input-group">
@@ -292,7 +295,7 @@ function format_carton_sr_numbers(array $carton): string
                                     required
                                 >
                             </div>
-                            <div class="input-group" id="edit-fila4-wrap"<?= $editValues['tipo'] === '80' ? '' : ' hidden' ?>>
+                            <div class="input-group" id="edit-fila4-wrap"<?= ($editValues['tipo'] === '80' || $editValues['tipo'] === '80_5') ? '' : ' hidden' ?>>
                                 <label for="edit-fila4">Fila 4 (solo 80 bolas)</label>
                                 <input
                                     id="edit-fila4"
@@ -502,6 +505,7 @@ function format_carton_sr_numbers(array $carton): string
                                     <select id="manual-tipo" name="tipo" class="select-input" data-tipo-toggle="manual">
                                         <option value="90"<?= $manualValues['tipo'] === '90' ? ' selected' : '' ?>>90 bolas (3 filas × 5 números)</option>
                                         <option value="80"<?= $manualValues['tipo'] === '80' ? ' selected' : '' ?>>80 bolas (4 filas × 4 números)</option>
+                                        <option value="80_5"<?= $manualValues['tipo'] === '80_5' ? ' selected' : '' ?>>80 bolas (4 filas × 5 números)</option>
                                     </select>
                                 </div>
                                 <div class="input-group">
@@ -559,7 +563,7 @@ function format_carton_sr_numbers(array $carton): string
                                     >
                                 </div>
 
-                                <div class="input-group" id="manual-fila4-wrap"<?= $manualValues['tipo'] === '80' ? '' : ' hidden' ?>>
+                                <div class="input-group" id="manual-fila4-wrap"<?= ($manualValues['tipo'] === '80' || $manualValues['tipo'] === '80_5') ? '' : ' hidden' ?>>
                                     <label for="manual-fila4">Fila 4 (solo 80 bolas)</label>
                                     <input
                                         id="manual-fila4"
@@ -604,7 +608,7 @@ function format_carton_sr_numbers(array $carton): string
                     </details>
 
                     <details class="config-panel">
-                        <summary>Clave API de Gemini (importación por foto)</summary>
+                        <summary>Clave API de Gemini (para importación por foto)</summary>
                         <div class="gemini-config-body">
                             <p class="form-help" style="margin-bottom:0.75rem;">
                                 Guarda aquí tu clave API de Google Gemini <strong>solo en este dispositivo</strong>
@@ -809,8 +813,8 @@ function format_carton_sr_numbers(array $carton): string
                 galería con sus imágenes (el lector de pantalla leerá además todos los números de cada cartón por filas).
                 En la parte inferior, bajo <strong>Herramientas y ayuda</strong>, tienes el botón
                 <strong>Herramientas</strong> para crear cartones aleatorios de <strong>90 bolas</strong> (3×9, 15 números)
-                o de <strong>80 bolas</strong> (4×4, 16 números), añadir cartones manualmente, editar/eliminar cartones,
-                ajustar sonido y accesibilidad o guardar tu clave API de Gemini en local.
+                o de <strong>80 bolas</strong> (4×4, 16 números), añadir cartones manualmente (en 90 bolas 3×5, 80 bolas 4×4
+                o 80 bolas 4×5), editar/eliminar cartones, ajustar sonido y accesibilidad o guardar tu clave API de Gemini en local.
             </p>
 
             <h3>2. Configurar accesibilidad, verbalización y sonido antes de jugar</h3>
