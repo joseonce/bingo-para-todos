@@ -831,6 +831,65 @@ function format_carton_sr_numbers(array $carton): string
                     </p>
                 </section>
 
+                <!-- Bombo automático opcional integrado para cantar números mientras juegas este cartón -->
+                <details class="config-panel bombo-inline-panel" id="bombo-inline-details">
+                    <summary>Bombo automático (cantar números mientras juegas)</summary>
+                    <div id="bombo-app" data-bombo-fixed-max="<?= (int)$selectedCarton['max_bola'] ?>" class="bombo-inline-body">
+                        <div class="bombo-settings-row">
+                            <div class="input-group">
+                                <label for="bombo-speed">Pausa entre números</label>
+                                <select id="bombo-speed" class="select-input">
+                                    <option value="2">2 segundos (muy rápido)</option>
+                                    <option value="3">3 segundos (rápido)</option>
+                                    <option value="4" selected>4 segundos (normal)</option>
+                                    <option value="5">5 segundos</option>
+                                    <option value="6">6 segundos (pausado)</option>
+                                    <option value="8">8 segundos (lento)</option>
+                                    <option value="10">10 segundos (muy lento)</option>
+                                </select>
+                            </div>
+                            <div class="bombo-inline-ball-wrap">
+                                <span id="bombo-current-ball" class="bombo-current-ball bombo-ball-sm" aria-hidden="true">—</span>
+                                <div>
+                                    <p id="bombo-state-text" class="bombo-state-text" style="font-size:0.98rem;">Listo (<?= (int)$selectedCarton['max_bola'] ?> bolas).</p>
+                                    <p id="bombo-counter" class="bombo-counter" style="font-size:0.9rem;">Cantados: 0 de <?= (int)$selectedCarton['max_bola'] ?> · Quedan: <?= (int)$selectedCarton['max_bola'] ?></p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bombo-actions-row">
+                            <button type="button" id="btn-bombo-start" class="btn btn-primary">Empezar a cantar</button>
+                            <button type="button" id="btn-bombo-pause" class="btn btn-secondary" disabled>Pausar</button>
+                            <button type="button" id="btn-bombo-stop" class="btn btn-danger" disabled>Parar y reiniciar bombo</button>
+                            <button
+                                type="button"
+                                id="btn-bombo-toggle-called"
+                                class="btn btn-secondary"
+                                aria-expanded="false"
+                                aria-controls="bombo-called-panel"
+                            >
+                                Ver números cantados (0)
+                            </button>
+                        </div>
+
+                        <section id="bombo-called-panel" class="bombo-called-panel" aria-labelledby="titulo-revisar-cantados" hidden>
+                            <h3 id="titulo-revisar-cantados" class="sr-only">Números cantados del bombo</h3>
+                            <div class="bombo-review-block">
+                                <h4>Ordenados de menor a mayor</h4>
+                                <p id="bombo-sorted-list" class="bombo-list-text">Todavía no se ha cantado ningún número.</p>
+                            </div>
+                            <div class="bombo-review-block">
+                                <h4>Por orden de salida (del último al primero)</h4>
+                                <p id="bombo-recent-list" class="bombo-list-text">Todavía no se ha cantado ningún número.</p>
+                            </div>
+                            <div class="bombo-review-block">
+                                <h4>Tablero completo</h4>
+                                <div id="bombo-board" class="bombo-board" aria-hidden="true"></div>
+                            </div>
+                        </section>
+                    </div>
+                </details>
+
                 <!-- Estado visual del último número o de «¿Qué me falta?» -->
                 <div id="status-banner" class="status-banner">
                     Cartón <?= $selectedCarton['id'] ?> (<?= (int)$selectedCarton['max_bola'] ?> bolas) listo. Escribe 2 cifras del 01 al <?= (int)$selectedCarton['max_bola'] ?>.
@@ -988,13 +1047,13 @@ function format_carton_sr_numbers(array $carton): string
 
             <h3>6. Cantar números automáticamente (Bombo) y caché de audios</h3>
             <p>
-                En la pantalla principal puedes pulsar <strong>Cantar números (Bombo)</strong> para que la aplicación
-                cante las bolas al azar con voz real (en modalidad de <strong>90</strong> u <strong>80 bolas</strong>).
-                Puedes configurar la <strong>pausa entre números</strong> (de 2 a 10 segundos), <strong>pausar</strong>
-                y <strong>reanudar</strong> en cualquier momento, <strong>parar y reiniciar</strong> para una nueva
-                partida, y pulsar <strong>Ver números cantados</strong> para revisar cartones (ordenados de menor a
-                mayor, por orden de salida y en tablero visual). Los 90 audios se cargan en segundo plano y se guardan
-                en caché para próximas sesiones; puedes limpiarlos desde <strong>Herramientas → Borrar caché de
+                Puedes usar el <strong>Bombo</strong> tanto en pantalla independiente (pulsando <strong>Cantar números
+                (Bombo)</strong> en el inicio) como <strong>dentro de tu partida</strong> (abriendo <strong>Bombo
+                automático</strong> encima del cartón para jugar al mismo tiempo). Canta las bolas al azar con voz real
+                (90 u 80 bolas), con <strong>pausa configurable</strong> (2 a 10 segundos), botones de
+                <strong>Pausar</strong>, <strong>Reanudar</strong>, <strong>Parar y reiniciar</strong> y
+                <strong>Ver números cantados</strong> para revisar cartones. Los 90 audios se cargan en segundo plano y
+                se guardan en caché para próximas sesiones; puedes borrarlos en <strong>Herramientas → Borrar caché de
                 audios</strong>.
             </p>
 

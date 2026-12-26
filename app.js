@@ -480,7 +480,67 @@
     const audioCacheStatusEl = document.getElementById('audio-cache-status');
     const btnClearAudioCache = document.getElementById('btn-clear-audio-cache');
     const audioObjectUrls = new Map();
+    const decodedAudioBuffers = new Map();
+    let bomboAudioCtx = null;
     let audioPreloadAborted = false;
+
+    function getBomboAudioContext() {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) {
+            return null;
+        }
+        if (!bomboAudioCtx) {
+            bomboAudioCtx = new AudioContextClass();
+        }
+        return bomboAudioCtx;
+    }
+
+    // Desbloquea el AudioContext dentro del gesto de clic del usuario (imprescindible en iOS/iPhone)
+    function unlockBomboAudioContext() {
+        const ctx = getBomboAudioContext();
+        if (!ctx) {
+            return;
+        }
+        try {
+            if (ctx.state === 'suspended') {
+                ctx.resume();
+            }
+            const silentBuffer = ctx.createBuffer(1, 1, 22050);
+            const source = ctx.createBufferSource();
+            source.buffer = silentBuffer;
+            source.connect(ctx.destination);
+            source.start(0);
+        } catch (err) {
+            // Ignorar si ya está desbloqueado
+        }
+    }
+
+    async function getCachedAudioArrayBuffer(num) {
+        const url = getAudioUrl(num);
+        if ('caches' in window) {
+            try {
+                const cache = await window.caches.open(AUDIO_CACHE_NAME);
+                let resp = await cache.match(url);
+                if (!resp) {
+                    const fetched = await window.fetch(url);
+                    if (fetched && fetched.ok) {
+                        await cache.put(url, fetched.clone());
+                        resp = fetched;
+                    }
+                }
+                if (resp) {
+                    return await resp.arrayBuffer();
+                }
+            } catch (err) {
+                // Fallback a fetch directo
+            }
+        }
+        const direct = await window.fetch(url);
+        if (!direct.ok) {
+            throw new Error('HTTP ' + direct.status);
+        }
+        return await direct.arrayBuffer();
+    }
 
     function getAudioUrl(num) {
         return 'audios/' + num + '.m4a';
@@ -588,6 +648,7 @@
                 try { URL.revokeObjectURL(objUrl); } catch (err) { /* ignorar */ }
             });
             audioObjectUrls.clear();
+            decodedAudioBuffers.clear();
 
             if ('caches' in window) {
                 try {
@@ -615,9 +676,12 @@
     }
 
     // =========================================================================
-    // PANTALLA DEL BOMBO / CANTADOR AUTOMÁTICO DE NÚMEROS
+    // BOMBO / CANTADOR AUTOMÁTICO DE NÚMEROS (independiente o integrado en partida)
     // =========================================================================
     const bomboApp = document.getElementById('bombo-app');
+    const bingoAppRoot = document.getElementById('bingo-app');
+    let stopBomboExternal = null;
+
     if (bomboApp) {
         const BOMBO_SPEED_KEY = 'bingo_bombo_speed_v1';
         const bomboMaxSelect = document.getElementById('bombo-max-balls');
@@ -635,13 +699,15 @@
         const bomboBoard = document.getElementById('bombo-board');
         const bomboLinkHome = document.getElementById('link-home');
 
-        let bomboMax = 90;
+        const fixedMaxAttr = Number(bomboApp.dataset.bomboFixedMax || 0);
+        let bomboMax = fixedMaxAttr > 0 ? fixedMaxAttr : 90;
         let bomboPool = [];
         let bomboCalled = [];
         let bomboRunning = false;
         let bomboPaused = false;
         let bomboTimer = null;
-        let currentAudioEl = null;
+        let currentSourceNode = null;
+        let sharedFallbackAudio = null;
         let runSessionId = 0;
 
         // Restaurar velocidad guardada
@@ -672,14 +738,30 @@
         }
 
         function stopCurrentAudio() {
-            if (currentAudioEl) {
+            if (currentSourceNode) {
                 try {
-                    currentAudioEl.pause();
-                    currentAudioEl.currentTime = 0;
+                    currentSourceNode.onended = null;
+                    currentSourceNode.stop(0);
                 } catch (err) { /* ignorar */ }
-                currentAudioEl = null;
+                currentSourceNode = null;
+            }
+            if (sharedFallbackAudio) {
+                try {
+                    sharedFallbackAudio.pause();
+                    sharedFallbackAudio.currentTime = 0;
+                } catch (err) { /* ignorar */ }
             }
         }
+
+        stopBomboExternal = function () {
+            bomboRunning = false;
+            runSessionId++;
+            if (bomboTimer) {
+                window.clearTimeout(bomboTimer);
+                bomboTimer = null;
+            }
+            stopCurrentAudio();
+        };
 
         function renderBomboBoard() {
             if (!bomboBoard) {
@@ -755,43 +837,105 @@
             renderBomboBoard();
         }
 
+        // Reproducción mediante Web Audio API (desbloqueada en el clic -> nunca se corta en iPhone/iOS)
         function playBomboNumberAudio(num, sessionId) {
             return new Promise(async function (resolve) {
                 if (sessionId !== runSessionId || !bomboRunning) {
                     resolve();
                     return;
                 }
-                const src = await getCachedAudioSrc(num);
-                if (sessionId !== runSessionId || !bomboRunning) {
-                    resolve();
-                    return;
-                }
-                stopCurrentAudio();
-                const audio = new window.Audio(src);
-                currentAudioEl = audio;
-                let done = false;
 
-                function finish() {
-                    if (done) {
+                const ctx = getBomboAudioContext();
+                if (ctx) {
+                    try {
+                        if (ctx.state === 'suspended') {
+                            await ctx.resume();
+                        }
+                        let buffer = decodedAudioBuffers.get(num);
+                        if (!buffer) {
+                            const arrayBuf = await getCachedAudioArrayBuffer(num);
+                            if (sessionId !== runSessionId || !bomboRunning) {
+                                resolve();
+                                return;
+                            }
+                            buffer = await new Promise(function (resDecode, rejDecode) {
+                                const p = ctx.decodeAudioData(arrayBuf.slice(0), resDecode, rejDecode);
+                                if (p && typeof p.then === 'function') {
+                                    p.then(resDecode, rejDecode);
+                                }
+                            });
+                            decodedAudioBuffers.set(num, buffer);
+                        }
+
+                        if (sessionId !== runSessionId || !bomboRunning) {
+                            resolve();
+                            return;
+                        }
+
+                        stopCurrentAudio();
+                        const source = ctx.createBufferSource();
+                        source.buffer = buffer;
+                        source.connect(ctx.destination);
+                        currentSourceNode = source;
+
+                        let done = false;
+                        function finishWebAudio() {
+                            if (done) {
+                                return;
+                            }
+                            done = true;
+                            window.clearTimeout(safetyTimer);
+                            if (currentSourceNode === source) {
+                                currentSourceNode = null;
+                            }
+                            resolve();
+                        }
+
+                        const durationMs = Math.ceil((buffer.duration || 2) * 1000) + 1500;
+                        const safetyTimer = window.setTimeout(finishWebAudio, durationMs);
+                        source.onended = finishWebAudio;
+                        source.start(0);
+                        return;
+                    } catch (err) {
+                        // Si falla Web Audio por cualquier motivo, intentar fallback con un único <audio>
+                    }
+                }
+
+                // Fallback: reutilizar siempre el mismo elemento <audio>
+                try {
+                    const src = await getCachedAudioSrc(num);
+                    if (sessionId !== runSessionId || !bomboRunning) {
+                        resolve();
                         return;
                     }
-                    done = true;
-                    window.clearTimeout(safetyTimer);
-                    if (currentAudioEl === audio) {
-                        currentAudioEl = null;
+                    stopCurrentAudio();
+                    if (!sharedFallbackAudio) {
+                        sharedFallbackAudio = new window.Audio();
                     }
+                    const audio = sharedFallbackAudio;
+                    let done = false;
+
+                    function finishFallback() {
+                        if (done) {
+                            return;
+                        }
+                        done = true;
+                        window.clearTimeout(safetyTimer);
+                        audio.removeEventListener('ended', finishFallback);
+                        audio.removeEventListener('error', finishFallback);
+                        resolve();
+                    }
+
+                    const safetyTimer = window.setTimeout(finishFallback, 6000);
+                    audio.addEventListener('ended', finishFallback);
+                    audio.addEventListener('error', finishFallback);
+                    audio.src = src;
+                    const playPromise = audio.play();
+                    if (playPromise && typeof playPromise.catch === 'function') {
+                        playPromise.catch(finishFallback);
+                    }
+                } catch (err) {
                     resolve();
-                }
-
-                const safetyTimer = window.setTimeout(finish, 6000);
-                audio.addEventListener('ended', finish);
-                audio.addEventListener('error', finish);
-
-                const playPromise = audio.play();
-                if (playPromise && typeof playPromise.catch === 'function') {
-                    playPromise.catch(function () {
-                        finish();
-                    });
                 }
             });
         }
@@ -843,8 +987,15 @@
                 if (bomboRunning) {
                     return;
                 }
+                // Desbloquear audio inmediatamente en el gesto del usuario (clave en iPhone/iPad)
+                unlockBomboAudioContext();
+
                 if (!bomboPaused && bomboCalled.length === 0) {
-                    bomboMax = bomboMaxSelect && Number(bomboMaxSelect.value) === 80 ? 80 : 90;
+                    if (fixedMaxAttr > 0) {
+                        bomboMax = fixedMaxAttr;
+                    } else {
+                        bomboMax = bomboMaxSelect && Number(bomboMaxSelect.value) === 80 ? 80 : 90;
+                    }
                     bomboPool = [];
                     for (let n = 1; n <= bomboMax; n++) {
                         bomboPool.push(n);
@@ -910,7 +1061,7 @@
             });
         }
 
-        if (bomboLinkHome) {
+        if (bomboLinkHome && !bingoAppRoot) {
             bomboLinkHome.addEventListener('click', function (event) {
                 if (bomboCalled.length > 0 || bomboRunning) {
                     event.preventDefault();
@@ -918,22 +1069,18 @@
                     if (!confirmed) {
                         return;
                     }
-                    bomboRunning = false;
-                    runSessionId++;
-                    if (bomboTimer) {
-                        window.clearTimeout(bomboTimer);
+                    if (stopBomboExternal) {
+                        stopBomboExternal();
                     }
-                    stopCurrentAudio();
                     window.location.href = bomboLinkHome.getAttribute('href') || 'index.php';
                 }
             });
         }
 
         updateBomboUI();
-        return;
     }
 
-    const root = document.getElementById('bingo-app');
+    const root = bingoAppRoot;
     if (!root) {
         return;
     }
@@ -1714,6 +1861,9 @@
             const confirmed = window.confirm('¿Seguro que quieres volver al principio? Se reiniciará la partida actual.');
             if (!confirmed) {
                 return;
+            }
+            if (stopBomboExternal) {
+                stopBomboExternal();
             }
             markedNumbers.clear();
             calledHistory = [];
