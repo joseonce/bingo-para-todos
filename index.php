@@ -106,6 +106,24 @@ $cartones = get_all_cartones();
 $totalCartones = count($cartones);
 $nextCartonId = get_next_carton_id();
 
+$typeCounts = [
+    '90' => 0,
+    '80' => 0,
+    '80_5' => 0,
+];
+foreach ($cartones as $c) {
+    $t = (string)$c['tipo'];
+    if (isset($typeCounts[$t])) {
+        $typeCounts[$t]++;
+    }
+}
+$presentTypesCount = 0;
+foreach ($typeCounts as $cnt) {
+    if ($cnt > 0) {
+        $presentTypesCount++;
+    }
+}
+
 $isManageMode = isset($_GET['gestionar']) || $editError !== null;
 $editingId = null;
 if ($isManageMode) {
@@ -410,13 +428,34 @@ function format_carton_sr_numbers(array $carton): string
             <?php if (!empty($cartones)): ?>
                 <!-- Lista de cartones oculta hasta pulsar «Ver lista de cartones» -->
                 <section id="cards-list-panel" class="cards-list-panel" aria-label="Listado de cartones disponibles" hidden>
-                    <ul class="selector-grid">
+                    <?php if ($presentTypesCount > 1): ?>
+                        <div class="cards-filter-bar">
+                            <div class="input-group">
+                                <label for="cards-type-filter">Filtrar por tipo de cartón</label>
+                                <select id="cards-type-filter" class="select-input">
+                                    <option value="todos">Todos los tipos (<?= $totalCartones ?>)</option>
+                                    <?php if ($typeCounts['90'] > 0): ?>
+                                        <option value="90">90 bolas — 3 filas × 5 números (<?= $typeCounts['90'] ?>)</option>
+                                    <?php endif; ?>
+                                    <?php if ($typeCounts['80'] > 0): ?>
+                                        <option value="80">80 bolas — 4 filas × 4 números (<?= $typeCounts['80'] ?>)</option>
+                                    <?php endif; ?>
+                                    <?php if ($typeCounts['80_5'] > 0): ?>
+                                        <option value="80_5">80 bolas — 4 filas × 5 números (<?= $typeCounts['80_5'] ?>)</option>
+                                    <?php endif; ?>
+                                </select>
+                            </div>
+                            <p id="cards-filter-count" class="cards-filter-count">Mostrando <?= $totalCartones ?> cartones.</p>
+                        </div>
+                    <?php endif; ?>
+
+                    <ul class="selector-grid" id="cards-selector-grid">
                         <?php foreach ($cartones as $id => $carton): ?>
                             <?php
                                 $badge = format_carton_badge($carton);
                                 $srNumbers = format_carton_sr_numbers($carton);
                             ?>
-                            <li>
+                            <li data-card-tipo="<?= htmlspecialchars((string)$carton['tipo'], ENT_QUOTES, 'UTF-8') ?>">
                                 <a
                                     class="carton-option tema-<?= htmlspecialchars($carton['tema'], ENT_QUOTES, 'UTF-8') ?>"
                                     href="index.php?carton=<?= $id ?>"
@@ -431,7 +470,7 @@ function format_carton_sr_numbers(array $carton): string
                                         src="carton_img.php?id=<?= $id ?>"
                                         alt=""
                                         width="450"
-                                        height="<?= $carton['tipo'] === '80' ? '245' : '195' ?>"
+                                        height="<?= ($carton['tipo'] === '80' || $carton['tipo'] === '80_5') ? '245' : '195' ?>"
                                         loading="lazy"
                                     >
                                     <span class="carton-option-cta" aria-hidden="true">Comenzar a jugar →</span>
@@ -811,7 +850,8 @@ function format_carton_sr_numbers(array $carton): string
                 En la pantalla principal puedes elegir un cartón del desplegable y pulsar
                 <strong>Comenzar a jugar</strong>, o pulsar <strong>Ver lista de cartones</strong> para desplegar la
                 galería con sus imágenes (el lector de pantalla leerá además todos los números de cada cartón por filas).
-                En la parte inferior, bajo <strong>Herramientas y ayuda</strong>, tienes el botón
+                Cuando haya más de un tipo de cartón registrado, aparecerá un filtro por modalidad que se guarda en tu
+                navegador. En la parte inferior, bajo <strong>Herramientas y ayuda</strong>, tienes el botón
                 <strong>Herramientas</strong> para crear cartones aleatorios de <strong>90 bolas</strong> (3×9, 15 números)
                 o de <strong>80 bolas</strong> (4×4, 16 números), añadir cartones manualmente (en 90 bolas 3×5, 80 bolas 4×4
                 o 80 bolas 4×5), editar/eliminar cartones, ajustar sonido y accesibilidad o guardar tu clave API de Gemini en local.

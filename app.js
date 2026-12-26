@@ -1,9 +1,66 @@
 (function () {
     'use strict';
 
-    // Botón desplegable «Ver lista de cartones» en la pantalla principal
+    // Botón desplegable «Ver lista de cartones» y filtro por tipo (guardado en localStorage)
+    const CARDS_FILTER_STORAGE = 'bingo_cards_filter_v1';
     const btnToggleCards = document.getElementById('btn-toggle-cards');
     const cardsListPanel = document.getElementById('cards-list-panel');
+    const cardsTypeFilter = document.getElementById('cards-type-filter');
+    const cardsFilterCount = document.getElementById('cards-filter-count');
+    const cardsGridItems = Array.from(document.querySelectorAll('#cards-selector-grid > li'));
+
+    function applyCardsTypeFilter(selectedType, shouldAnnounce) {
+        if (!cardsTypeFilter || cardsGridItems.length === 0) {
+            return;
+        }
+        const validOptions = Array.from(cardsTypeFilter.options).map(function (o) { return o.value; });
+        const target = validOptions.indexOf(selectedType) !== -1 ? selectedType : 'todos';
+        cardsTypeFilter.value = target;
+
+        let visibleCount = 0;
+        cardsGridItems.forEach(function (li) {
+            const itemTipo = li.dataset.cardTipo || '90';
+            const show = (target === 'todos' || itemTipo === target);
+            li.hidden = !show;
+            if (show) {
+                visibleCount++;
+            }
+        });
+
+        const msg = visibleCount === 1
+            ? 'Mostrando 1 cartón.'
+            : 'Mostrando ' + visibleCount + ' cartones.';
+        if (cardsFilterCount) {
+            cardsFilterCount.textContent = msg;
+        }
+        if (shouldAnnounce) {
+            const optText = cardsTypeFilter.options[cardsTypeFilter.selectedIndex]
+                ? cardsTypeFilter.options[cardsTypeFilter.selectedIndex].text
+                : '';
+            announce('Filtro aplicado: ' + optText + '. ' + msg);
+        }
+    }
+
+    if (cardsTypeFilter) {
+        let savedFilter = 'todos';
+        try {
+            savedFilter = window.localStorage.getItem(CARDS_FILTER_STORAGE) || 'todos';
+        } catch (err) {
+            savedFilter = 'todos';
+        }
+        applyCardsTypeFilter(savedFilter, false);
+
+        cardsTypeFilter.addEventListener('change', function () {
+            const chosen = cardsTypeFilter.value;
+            try {
+                window.localStorage.setItem(CARDS_FILTER_STORAGE, chosen);
+            } catch (err) {
+                // Ignorar
+            }
+            applyCardsTypeFilter(chosen, true);
+        });
+    }
+
     if (btnToggleCards && cardsListPanel) {
         const originalCardsLabel = btnToggleCards.textContent.trim();
         btnToggleCards.addEventListener('click', function () {

@@ -351,6 +351,29 @@ main {
     display: none;
 }
 
+.cards-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    padding: 0.9rem 1.15rem;
+    margin-bottom: 1rem;
+}
+
+.cards-filter-count {
+    margin: 0;
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+#cards-selector-grid > li[hidden] {
+    display: none;
+}
+
 .gemini-config-body {
     margin-top: 0.9rem;
     padding-top: 0.9rem;
