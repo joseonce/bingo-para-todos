@@ -401,6 +401,9 @@ function format_carton_sr_numbers(array $carton): string
                         <div class="input-group">
                             <label for="bombo-speed">Pausa entre números</label>
                             <select id="bombo-speed" class="select-input">
+                                <option value="0.5">0,5 segundos</option>
+                                <option value="1">1 segundo</option>
+                                <option value="1.5">1,5 segundos</option>
                                 <option value="2">2 segundos (muy rápido)</option>
                                 <option value="3">3 segundos (rápido)</option>
                                 <option value="4" selected>4 segundos (normal)</option>
@@ -839,6 +842,9 @@ function format_carton_sr_numbers(array $carton): string
                             <div class="input-group">
                                 <label for="bombo-speed">Pausa entre números</label>
                                 <select id="bombo-speed" class="select-input">
+                                    <option value="0.5">0,5 segundos</option>
+                                    <option value="1">1 segundo</option>
+                                    <option value="1.5">1,5 segundos</option>
                                     <option value="2">2 segundos (muy rápido)</option>
                                     <option value="3">3 segundos (rápido)</option>
                                     <option value="4" selected>4 segundos (normal)</option>
@@ -1050,7 +1056,7 @@ function format_carton_sr_numbers(array $carton): string
                 Puedes usar el <strong>Bombo</strong> tanto en pantalla independiente (pulsando <strong>Cantar números
                 (Bombo)</strong> en el inicio) como <strong>dentro de tu partida</strong> (abriendo <strong>Bombo
                 automático</strong> encima del cartón para jugar al mismo tiempo). Canta las bolas al azar con voz real
-                (90 u 80 bolas), con <strong>pausa configurable</strong> (2 a 10 segundos), botones de
+                (90 u 80 bolas), con <strong>pausa configurable</strong> (0,5 a 10 segundos), botones de
                 <strong>Pausar</strong>, <strong>Reanudar</strong>, <strong>Parar y reiniciar</strong> y
                 <strong>Ver números cantados</strong> para revisar cartones. Los 90 audios se cargan en segundo plano y
                 se guardan en caché para próximas sesiones; puedes borrarlos en <strong>Herramientas → Borrar caché de

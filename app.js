@@ -723,7 +723,9 @@
                 try {
                     window.localStorage.setItem(BOMBO_SPEED_KEY, bomboSpeedSelect.value);
                 } catch (err) { /* ignorar */ }
-                announce('Pausa entre números ajustada a ' + bomboSpeedSelect.value + ' segundos.');
+                const v = bomboSpeedSelect.value;
+                const label = v === '1' ? '1 segundo' : (v.replace('.', ',') + ' segundos');
+                announce('Pausa entre números ajustada a ' + label + '.');
             });
         }
 
