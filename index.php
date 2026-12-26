@@ -125,6 +125,7 @@ foreach ($typeCounts as $cnt) {
 }
 
 $isManageMode = isset($_GET['gestionar']) || $editError !== null;
+$isBomboMode = !$isManageMode && isset($_GET['bombo']);
 $editingId = null;
 if ($isManageMode) {
     if ($editValues !== null && isset($cartones[$editValues['id']])) {
@@ -159,7 +160,7 @@ $actualizadoId = isset($_GET['actualizado']) ? filter_var($_GET['actualizado'], 
 $eliminadoId = isset($_GET['eliminado']) ? filter_var($_GET['eliminado'], FILTER_VALIDATE_INT) : false;
 
 $selectedId = null;
-if (!$isManageMode && isset($_GET['carton'])) {
+if (!$isManageMode && !$isBomboMode && isset($_GET['carton'])) {
     $candidate = filter_var($_GET['carton'], FILTER_VALIDATE_INT);
     if ($candidate !== false && isset($cartones[$candidate])) {
         $selectedId = $candidate;
@@ -170,6 +171,8 @@ $selectedCarton = $selectedId !== null ? $cartones[$selectedId] : null;
 
 if ($isManageMode) {
     $pageTitle = 'Editar cartones — Bingo para todos';
+} elseif ($isBomboMode) {
+    $pageTitle = 'Cantar números (Bombo) — Bingo para todos';
 } elseif ($selectedCarton !== null) {
     $pageTitle = 'Cartón ' . $selectedCarton['id'] . ' — Bingo para todos';
 } else {
@@ -378,6 +381,85 @@ function format_carton_sr_numbers(array $carton): string
                 <?php endif; ?>
             </section>
 
+        <?php elseif ($isBomboMode): ?>
+            <!-- VISTA DEL BOMBO / CANTADOR AUTOMÁTICO DE NÚMEROS -->
+            <div id="bombo-app">
+                <div id="sr-announcer" class="sr-only"></div>
+
+                <section class="intro-panel bombo-controls-panel" aria-labelledby="titulo-bombo">
+                    <h2 id="titulo-bombo">Bombo — Cantar números al azar</h2>
+
+                    <div class="bombo-settings-row">
+                        <div class="input-group">
+                            <label for="bombo-max-balls">Modalidad del bombo</label>
+                            <select id="bombo-max-balls" class="select-input">
+                                <option value="90" selected>90 bolas (1 al 90)</option>
+                                <option value="80">80 bolas (1 al 80)</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label for="bombo-speed">Pausa entre números</label>
+                            <select id="bombo-speed" class="select-input">
+                                <option value="2">2 segundos (muy rápido)</option>
+                                <option value="3">3 segundos (rápido)</option>
+                                <option value="4" selected>4 segundos (normal)</option>
+                                <option value="5">5 segundos</option>
+                                <option value="6">6 segundos (pausado)</option>
+                                <option value="8">8 segundos (lento)</option>
+                                <option value="10">10 segundos (muy lento)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="bombo-actions-row">
+                        <button type="button" id="btn-bombo-start" class="btn btn-primary">Empezar a cantar</button>
+                        <button type="button" id="btn-bombo-pause" class="btn btn-secondary" disabled>Pausar</button>
+                        <button type="button" id="btn-bombo-stop" class="btn btn-danger" disabled>Parar y reiniciar partida</button>
+                        <button
+                            type="button"
+                            id="btn-bombo-toggle-called"
+                            class="btn btn-secondary"
+                            aria-expanded="false"
+                            aria-controls="bombo-called-panel"
+                        >
+                            Ver números cantados (0)
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Última bola cantada en grande -->
+                <section class="bombo-display" aria-label="Último número cantado">
+                    <div id="bombo-current-ball" class="bombo-current-ball" aria-hidden="true">—</div>
+                    <p id="bombo-state-text" class="bombo-state-text">
+                        Listo para empezar. Pulsa «Empezar a cantar».
+                    </p>
+                    <p id="bombo-counter" class="bombo-counter">
+                        Cantados: 0 de 90 · Quedan: 90
+                    </p>
+                </section>
+
+                <!-- Panel desplegable de números cantados para revisar cartones -->
+                <section id="bombo-called-panel" class="intro-panel bombo-called-panel" aria-labelledby="titulo-revisar-cantados" hidden>
+                    <h3 id="titulo-revisar-cantados" class="section-subtitle">Números cantados (revisión de cartones)</h3>
+
+                    <div class="bombo-review-block">
+                        <h4>Ordenados de menor a mayor</h4>
+                        <p id="bombo-sorted-list" class="bombo-list-text">Todavía no se ha cantado ningún número.</p>
+                    </div>
+
+                    <div class="bombo-review-block">
+                        <h4>Por orden de salida (del último al primero)</h4>
+                        <p id="bombo-recent-list" class="bombo-list-text">Todavía no se ha cantado ningún número.</p>
+                    </div>
+
+                    <div class="bombo-review-block">
+                        <h4>Tablero completo</h4>
+                        <div id="bombo-board" class="bombo-board" aria-hidden="true"></div>
+                    </div>
+                </section>
+            </div>
+
         <?php elseif ($selectedCarton === null): ?>
             <!-- PANTALLA PRINCIPAL -->
             <?php if ($creadoId !== null): ?>
@@ -419,6 +501,9 @@ function format_carton_sr_numbers(array $carton): string
                         >
                             Ver lista de cartones (<?= $totalCartones ?>)
                         </button>
+                        <a href="index.php?bombo=1" class="btn btn-secondary">
+                            Cantar números (Bombo)
+                        </a>
                     </form>
                 <?php else: ?>
                     <p>No hay cartones disponibles. Crea uno en la sección inferior de Herramientas.</p>
@@ -531,6 +616,11 @@ function format_carton_sr_numbers(array $carton): string
                             <span>Avisos con sonido</span>
                         </label>
                         <button type="button" id="btn-test-sound" class="btn btn-secondary">Probar sonido</button>
+                    </div>
+
+                    <div class="sound-bar cache-bar">
+                        <span id="audio-cache-status" class="cache-status-text">Caché de audios del bombo: comprobando…</span>
+                        <button type="button" id="btn-clear-audio-cache" class="btn btn-danger">Borrar caché de audios</button>
                     </div>
 
                     <details class="config-panel"<?= ($formError !== null) ? ' open' : '' ?>>
@@ -896,14 +986,26 @@ function format_carton_sr_numbers(array $carton): string
                 <strong>Descargar imagen</strong>.
             </p>
 
-            <h3>6. Clave API de Gemini (preparación para fotos)</h3>
+            <h3>6. Cantar números automáticamente (Bombo) y caché de audios</h3>
             <p>
-                En <strong>Herramientas → Clave API de Gemini</strong> puedes guardar tu clave personal en el almacenamiento
-                local de tu navegador (incluye enlace directo a Google AI Studio) para la futura importación de cartones
-                desde fotos.
+                En la pantalla principal puedes pulsar <strong>Cantar números (Bombo)</strong> para que la aplicación
+                cante las bolas al azar con voz real (en modalidad de <strong>90</strong> u <strong>80 bolas</strong>).
+                Puedes configurar la <strong>pausa entre números</strong> (de 2 a 10 segundos), <strong>pausar</strong>
+                y <strong>reanudar</strong> en cualquier momento, <strong>parar y reiniciar</strong> para una nueva
+                partida, y pulsar <strong>Ver números cantados</strong> para revisar cartones (ordenados de menor a
+                mayor, por orden de salida y en tablero visual). Los 90 audios se cargan en segundo plano y se guardan
+                en caché para próximas sesiones; puedes limpiarlos desde <strong>Herramientas → Borrar caché de
+                audios</strong>.
             </p>
 
-            <h3>7. Terminar la partida y volver al inicio</h3>
+            <h3>7. Clave API de Gemini (preparación para fotos)</h3>
+            <p>
+                En <strong>Herramientas → Clave API de Gemini (para importación por foto)</strong> puedes guardar tu
+                clave personal en el almacenamiento local de tu navegador (incluye enlace directo a Google AI Studio)
+                para la futura importación de cartones desde fotos.
+            </p>
+
+            <h3>8. Terminar la partida y volver al inicio</h3>
             <p>
                 Para reiniciar la partida y volver a elegir otro cartón, pulsa el enlace principal
                 <strong>¡Bingo para todos!</strong> arriba del todo y confirma el aviso.
