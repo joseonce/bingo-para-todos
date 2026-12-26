@@ -343,6 +343,78 @@ main {
     display: none;
 }
 
+.cards-list-panel {
+    margin-bottom: 1.25rem;
+}
+
+.cards-list-panel[hidden] {
+    display: none;
+}
+
+.gemini-config-body {
+    margin-top: 0.9rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--border);
+}
+
+.gemini-key-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.65rem;
+}
+
+.gemini-key-status {
+    margin: 0.75rem 0 0;
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+.gemini-key-status.is-saved {
+    color: var(--marked-bg);
+}
+
+.gemini-key-status.is-warn {
+    color: #713f12;
+}
+
+.external-link {
+    color: var(--accent-blue);
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.external-link:hover {
+    color: var(--accent-blue-bright);
+}
+
+/* Cabeceras de columnas para cartones de 80 bolas (WCAG AA) */
+.bingo-table thead th.col80-head-0 {
+    background: #991b1b;
+    color: #ffffff;
+}
+
+.bingo-table thead th.col80-head-1 {
+    background: #a16207;
+    color: #ffffff;
+}
+
+.bingo-table thead th.col80-head-2 {
+    background: #1e3a8a;
+    color: #ffffff;
+}
+
+.bingo-table thead th.col80-head-3 {
+    background: #334155;
+    color: #ffffff;
+}
+
+.bingo-table-80 {
+    min-width: 0;
+    max-width: 680px;
+    margin: 0 auto;
+}
+
 .section-subtitle {
     margin-top: 0;
     margin-bottom: 0.9rem;

@@ -1,6 +1,55 @@
 (function () {
     'use strict';
 
+    // Botón desplegable «Ver lista de cartones» en la pantalla principal
+    const btnToggleCards = document.getElementById('btn-toggle-cards');
+    const cardsListPanel = document.getElementById('cards-list-panel');
+    if (btnToggleCards && cardsListPanel) {
+        const originalCardsLabel = btnToggleCards.textContent.trim();
+        btnToggleCards.addEventListener('click', function () {
+            const isOpen = !cardsListPanel.hidden;
+            cardsListPanel.hidden = isOpen;
+            btnToggleCards.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+            btnToggleCards.textContent = isOpen
+                ? originalCardsLabel
+                : originalCardsLabel.replace(/^Ver/, 'Ocultar');
+        });
+    }
+
+    // Selector de modalidad (90 bolas / 80 bolas) en formularios manual y de edición
+    Array.from(document.querySelectorAll('[data-tipo-toggle]')).forEach(function (selectEl) {
+        const prefix = selectEl.dataset.tipoToggle;
+        const fila4Wrap = document.getElementById(prefix + '-fila4-wrap');
+        const fila4Input = document.getElementById(prefix + '-fila4');
+        const helpEl = document.getElementById(prefix + '-help-text');
+        const f1 = document.getElementById(prefix + '-fila1');
+        const f2 = document.getElementById(prefix + '-fila2');
+        const f3 = document.getElementById(prefix + '-fila3');
+
+        function updateTipoFields() {
+            const is80 = selectEl.value === '80';
+            if (fila4Wrap) {
+                fila4Wrap.hidden = !is80;
+            }
+            if (fila4Input) {
+                fila4Input.required = is80;
+            }
+            if (helpEl) {
+                helpEl.textContent = is80
+                    ? 'Introduce exactamente 4 números por fila (del 1 al 80), separados por comas o espacios, uno por columna (1-20, 21-40, 41-60, 61-80).'
+                    : 'Introduce exactamente 5 números por fila (del 1 al 90), separados por comas o espacios, sin repetir números ni repetir columna en la misma fila.';
+            }
+            if (prefix === 'manual' && f1 && f2 && f3) {
+                f1.placeholder = is80 ? 'Ej. 3, 24, 45, 62' : 'Ej. 3, 21, 45, 62, 80';
+                f2.placeholder = is80 ? 'Ej. 8, 29, 51, 70' : 'Ej. 11, 34, 52, 70, 84';
+                f3.placeholder = is80 ? 'Ej. 14, 33, 55, 74' : 'Ej. 8, 29, 48, 67, 90';
+            }
+        }
+
+        selectEl.addEventListener('change', updateTipoFields);
+        updateTipoFields();
+    });
+
     // Botón desplegable «Herramientas» en la pantalla principal
     const btnToggleTools = document.getElementById('btn-toggle-tools');
     const toolsPanel = document.getElementById('tools-panel');
@@ -268,6 +317,87 @@
         });
     }
 
+    // Gestión local de la clave API de Gemini (solo en este navegador)
+    const GEMINI_KEY_STORAGE = 'bingo_gemini_api_key';
+    const geminiKeyInput = document.getElementById('gemini-api-key');
+    const geminiKeyStatus = document.getElementById('gemini-key-status');
+    const btnToggleGeminiKey = document.getElementById('btn-toggle-gemini-key');
+    const btnSaveGeminiKey = document.getElementById('btn-save-gemini-key');
+    const btnClearGeminiKey = document.getElementById('btn-clear-gemini-key');
+
+    function refreshGeminiKeyUI() {
+        if (!geminiKeyStatus) {
+            return;
+        }
+        let saved = '';
+        try {
+            saved = window.localStorage.getItem(GEMINI_KEY_STORAGE) || '';
+        } catch (err) {
+            saved = '';
+        }
+        if (geminiKeyInput) {
+            geminiKeyInput.value = saved;
+        }
+        if (saved.length > 0) {
+            const tail = saved.length > 4 ? saved.slice(-4) : '****';
+            geminiKeyStatus.textContent = 'Clave guardada en este dispositivo (terminada en …' + tail + ').';
+            geminiKeyStatus.className = 'gemini-key-status is-saved';
+        } else {
+            geminiKeyStatus.textContent = 'No hay clave guardada todavía.';
+            geminiKeyStatus.className = 'gemini-key-status';
+        }
+    }
+
+    if (geminiKeyInput && geminiKeyStatus) {
+        refreshGeminiKeyUI();
+
+        if (btnToggleGeminiKey) {
+            btnToggleGeminiKey.addEventListener('click', function () {
+                const isPass = geminiKeyInput.type === 'password';
+                geminiKeyInput.type = isPass ? 'text' : 'password';
+                btnToggleGeminiKey.textContent = isPass ? 'Ocultar clave' : 'Mostrar clave';
+            });
+        }
+
+        if (btnSaveGeminiKey) {
+            btnSaveGeminiKey.addEventListener('click', function () {
+                const val = geminiKeyInput.value.trim();
+                if (!val) {
+                    geminiKeyStatus.textContent = 'Introduce una clave API antes de guardar.';
+                    geminiKeyStatus.className = 'gemini-key-status is-warn';
+                    announce('Introduce una clave API antes de guardar.');
+                    geminiKeyInput.focus();
+                    return;
+                }
+                try {
+                    window.localStorage.setItem(GEMINI_KEY_STORAGE, val);
+                    refreshGeminiKeyUI();
+                    announce('Clave API de Gemini guardada en este dispositivo.');
+                } catch (err) {
+                    geminiKeyStatus.textContent = 'No se pudo guardar la clave en el navegador.';
+                    geminiKeyStatus.className = 'gemini-key-status is-warn';
+                    announce('No se pudo guardar la clave en el navegador.');
+                }
+            });
+        }
+
+        if (btnClearGeminiKey) {
+            btnClearGeminiKey.addEventListener('click', function () {
+                try {
+                    window.localStorage.removeItem(GEMINI_KEY_STORAGE);
+                } catch (err) {
+                    // Ignorar
+                }
+                geminiKeyInput.type = 'password';
+                if (btnToggleGeminiKey) {
+                    btnToggleGeminiKey.textContent = 'Mostrar clave';
+                }
+                refreshGeminiKeyUI();
+                announce('Clave API de Gemini borrada de este dispositivo.');
+            });
+        }
+    }
+
     const root = document.getElementById('bingo-app');
     if (!root) {
         return;
@@ -276,6 +406,16 @@
     const cartonId = Number(root.dataset.cartonId);
     const cartonBadge = root.dataset.cartonBadge || '';
     const cartonTema = root.dataset.cartonTema || 'azul-rojo';
+    const cardTipo = root.dataset.tipo || '90';
+    const maxBola = Number(root.dataset.maxBola) || 90;
+    const numRows = Number(root.dataset.rows) || 3;
+    const numCols = Number(root.dataset.cols) || 9;
+    let colHeaders = [];
+    try {
+        colHeaders = JSON.parse(root.dataset.colHeaders || '[]');
+    } catch (err) {
+        colHeaders = [];
+    }
 
     const STORAGE_KEY = 'bingo_accesible_carton_' + cartonId;
 
@@ -309,20 +449,22 @@
 
     const cellButtons = Array.from(document.querySelectorAll('.cell-btn'));
     const cellMap = new Map();
-    const rowCells = [[], [], []];
-    const gridMatrix = [
-        Array(9).fill(null),
-        Array(9).fill(null),
-        Array(9).fill(null)
-    ];
+    const rowCells = Array.from({ length: numRows }, function () { return []; });
+    const gridMatrix = Array.from({ length: numRows }, function () {
+        return Array(numCols).fill(null);
+    });
 
     cellButtons.forEach(function (btn) {
         const num = Number(btn.dataset.num);
         const row = Number(btn.dataset.row);
         const col = Number(btn.dataset.col);
         cellMap.set(num, btn);
-        rowCells[row].push(num);
-        gridMatrix[row][col] = num;
+        if (rowCells[row]) {
+            rowCells[row].push(num);
+        }
+        if (gridMatrix[row]) {
+            gridMatrix[row][col] = num;
+        }
     });
 
     // Estado de la partida
@@ -417,9 +559,12 @@
         if (lineClaimed) {
             return { missing: 0, rows: [] };
         }
-        let minMissing = 5;
+        let minMissing = Infinity;
         let bestRows = [];
         rowCells.forEach(function (nums, rowIdx) {
+            if (nums.length === 0) {
+                return;
+            }
             let missing = 0;
             nums.forEach(function (n) {
                 if (!markedNumbers.has(n)) {
@@ -433,6 +578,9 @@
                 bestRows.push(rowIdx);
             }
         });
+        if (!Number.isFinite(minMissing)) {
+            minMissing = 0;
+        }
         return { missing: minMissing, rows: bestRows };
     }
 
@@ -440,8 +588,9 @@
         if (rows.length === 1) {
             return 'fila ' + (rows[0] + 1);
         }
-        if (rows.length === 2) {
-            return 'filas ' + (rows[0] + 1) + ' y ' + (rows[1] + 1);
+        if (rows.length > 1 && rows.length < numRows) {
+            const labels = rows.map(function (r) { return String(r + 1); });
+            return 'filas ' + labels.slice(0, -1).join(', ') + ' y ' + labels[labels.length - 1];
         }
         return '';
     }
@@ -538,13 +687,13 @@
         const completedRows = getCompletedRows();
         const isBingo = markedNumbers.size === cellMap.size;
 
-        [0, 1, 2].forEach(function (rowIdx) {
+        for (let rowIdx = 0; rowIdx < numRows; rowIdx++) {
             const tr = document.getElementById('fila-' + (rowIdx + 1));
             if (tr) {
                 const isFirstLine = lineClaimed && firstLineRow === rowIdx;
                 tr.classList.toggle('row-linea', isFirstLine);
             }
-        });
+        }
 
         if (cardWrapper) {
             cardWrapper.classList.toggle('bingo-completo', isBingo);
@@ -710,8 +859,8 @@
     }
 
     function handleCalledNumber(num) {
-        if (!Number.isInteger(num) || num < 1 || num > 90) {
-            const errMsg = 'Introduce un número válido entre 1 y 90.';
+        if (!Number.isInteger(num) || num < 1 || num > maxBola) {
+            const errMsg = 'Introduce un número válido entre 1 y ' + maxBola + '.';
             setStatusBanner(errMsg, 'warn');
             announce(errMsg);
             return;
@@ -741,10 +890,15 @@
         }
     }
 
-    // Dibujar el cartón actual en un Canvas PNG para copiar o descargar
+    // Dibujar el cartón actual en un Canvas PNG para copiar o descargar (soporta 90 bolas, 80 bolas o RxC)
     function renderCardToCanvas() {
+        const is80 = cardTipo === '80' && numCols === 4;
         const width = 960;
-        const height = 470;
+        const colHeadH = is80 ? 44 : 0;
+        const cellH = numRows >= 4 ? 105 : 110;
+        const gridY = 86 + colHeadH;
+        const height = gridY + numRows * cellH + 54;
+
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
@@ -753,7 +907,9 @@
         const isRedTheme = cartonTema === 'rojo-azul';
         const borderColor = isRedTheme ? '#991b1b' : '#1e3a8a';
         const emptyCellColor = isRedTheme ? '#1e3a8a' : '#991b1b';
+        const col80HeadersBg = ['#991b1b', '#a16207', '#1e3a8a', '#334155'];
         const isBingo = markedNumbers.size === cellMap.size;
+        const totalNums = cellMap.size;
 
         // Fondo
         ctx.fillStyle = '#ffffff';
@@ -772,7 +928,7 @@
         ctx.fillText('¡Bingo! — Cartón ' + cartonId + (cartonBadge ? ' (' + cartonBadge + ')' : ''), 34, 48);
 
         // Estado a la derecha de la cabecera
-        let badgeText = markedNumbers.size + ' / 15 marcados';
+        let badgeText = markedNumbers.size + ' / ' + totalNums + ' marcados';
         let badgeBg = '#e2e8f0';
         let badgeFg = '#1e293b';
         if (isBingo) {
@@ -780,7 +936,7 @@
             badgeBg = '#166534';
             badgeFg = '#ffffff';
         } else if (lineClaimed && firstLineRow !== null) {
-            badgeText = '¡LÍNEA! (Fila ' + (firstLineRow + 1) + ') · ' + markedNumbers.size + '/15';
+            badgeText = '¡LÍNEA! (Fila ' + (firstLineRow + 1) + ') · ' + markedNumbers.size + '/' + totalNums;
             badgeBg = '#fde047';
             badgeFg = '#713f12';
         }
@@ -794,15 +950,34 @@
         ctx.textAlign = 'center';
         ctx.fillText(badgeText, badgeX + badgeW / 2, 48);
 
-        // Cuadrícula 3x9
+        // Cabeceras de columna para 80 bolas
         const gridX = 34;
-        const gridY = 86;
-        const cellW = (width - 68) / 9;
-        const cellH = 110;
+        const cellW = (width - 68) / Math.max(1, numCols);
+        if (is80) {
+            for (let c = 0; c < numCols; c++) {
+                const x = gridX + c * cellW;
+                const y = 86;
+                ctx.fillStyle = col80HeadersBg[c % col80HeadersBg.length];
+                ctx.fillRect(x, y, cellW, colHeadH);
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(x, y, cellW, colHeadH);
 
-        for (let r = 0; r < 3; r++) {
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 22px system-ui, -apple-system, Segoe UI, Arial, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(colHeaders[c] || ('Col ' + (c + 1)), x + cellW / 2, y + colHeadH / 2 + 1);
+            }
+        }
+
+        // Cuadrícula R x C
+        const markedFontSize = numCols <= 5 ? 54 : 50;
+        const unmarkedFontSize = numCols <= 5 ? 46 : 42;
+
+        for (let r = 0; r < numRows; r++) {
             const isLineRow = lineClaimed && firstLineRow === r;
-            for (let c = 0; c < 9; c++) {
+            for (let c = 0; c < numCols; c++) {
                 const x = gridX + c * cellW;
                 const y = gridY + r * cellH;
                 const val = gridMatrix[r][c];
@@ -822,7 +997,7 @@
                     ctx.fillRect(x, y, cellW, cellH);
 
                     ctx.fillStyle = isMarked ? '#ffffff' : '#475569';
-                    ctx.font = (isMarked ? '900 50px' : '700 42px') + ' system-ui, -apple-system, Segoe UI, Arial, sans-serif';
+                    ctx.font = (isMarked ? ('900 ' + markedFontSize + 'px') : ('700 ' + unmarkedFontSize + 'px')) + ' system-ui, -apple-system, Segoe UI, Arial, sans-serif';
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
                     ctx.fillText(String(val), x + cellW / 2, y + cellH / 2 + 2);
@@ -851,7 +1026,7 @@
         const footerText = markedSorted.length > 0
             ? 'Marcados: ' + markedSorted.join(', ')
             : 'Sin números marcados todavía';
-        ctx.fillText(footerText, 34, height - 30);
+        ctx.fillText(footerText, 34, height - 26);
 
         return canvas;
     }
@@ -935,7 +1110,7 @@
             event.preventDefault();
             const digits = input.value.replace(/\D/g, '');
             if (digits === '') {
-                const msg = 'Escribe 2 cifras del 01 al 90.';
+                const msg = 'Escribe 2 cifras del 01 al ' + maxBola + '.';
                 setStatusBanner(msg, 'warn');
                 announce(msg);
                 input.focus();
@@ -1080,14 +1255,15 @@
         }
 
         if (bigCardStatus) {
+            const totalNums = cellMap.size;
             if (isBingo) {
-                bigCardStatus.textContent = '¡BINGO! Cartón ' + cartonId + ' completo (15 de 15)';
+                bigCardStatus.textContent = '¡BINGO! Cartón ' + cartonId + ' completo (' + totalNums + ' de ' + totalNums + ')';
                 bigCardStatus.className = 'big-card-status is-bingo';
             } else if (lineClaimed && firstLineRow !== null) {
-                bigCardStatus.textContent = '¡LÍNEA! Fila ' + (firstLineRow + 1) + ' completada (' + markedNumbers.size + ' de 15 marcados)';
+                bigCardStatus.textContent = '¡LÍNEA! Fila ' + (firstLineRow + 1) + ' completada (' + markedNumbers.size + ' de ' + totalNums + ' marcados)';
                 bigCardStatus.className = 'big-card-status is-linea';
             } else {
-                bigCardStatus.textContent = 'Cartón ' + cartonId + ' — ' + markedNumbers.size + ' de 15 números marcados';
+                bigCardStatus.textContent = 'Cartón ' + cartonId + ' — ' + markedNumbers.size + ' de ' + totalNums + ' números marcados';
                 bigCardStatus.className = 'big-card-status';
             }
         }

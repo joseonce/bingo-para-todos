@@ -12,38 +12,50 @@ $jsVersion = @filemtime(__DIR__ . '/app.js') ?: time();
 
 $formError = null;
 $manualValues = [
+    'tipo' => '90',
     'fila1' => '',
     'fila2' => '',
     'fila3' => '',
+    'fila4' => '',
     'tema' => 'azul-rojo',
 ];
 $editError = null;
 $editValues = null;
 
-// Procesar acciones POST: crear aleatorio, crear manual, editar o eliminar
+// Procesar acciones POST: crear aleatorio (90 u 80), crear manual, editar o eliminar
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accion = isset($_POST['accion']) ? (string)$_POST['accion'] : '';
 
     if ($accion === 'crear_aleatorio') {
+        $tipo = (isset($_POST['tipo']) && $_POST['tipo'] === '80') ? '80' : '90';
         $tema = (isset($_POST['tema']) && $_POST['tema'] === 'rojo-azul') ? 'rojo-azul' : 'azul-rojo';
-        $filasAleatorias = generate_random_carton_filas();
-        [$ok, $res] = save_new_custom_carton($filasAleatorias, 'Aleatorio', $tema);
+        $filasAleatorias = ($tipo === '80')
+            ? generate_random_carton80_filas()
+            : generate_random_carton_filas();
+        [$ok, $res] = save_new_custom_carton($filasAleatorias, 'Aleatorio', $tema, $tipo);
         if ($ok) {
             header('Location: index.php?creado=' . (int)$res);
             exit;
         }
         $formError = (string)$res;
     } elseif ($accion === 'crear_manual') {
+        $manualValues['tipo'] = (isset($_POST['tipo']) && $_POST['tipo'] === '80') ? '80' : '90';
         $manualValues['fila1'] = isset($_POST['fila1']) ? trim((string)$_POST['fila1']) : '';
         $manualValues['fila2'] = isset($_POST['fila2']) ? trim((string)$_POST['fila2']) : '';
         $manualValues['fila3'] = isset($_POST['fila3']) ? trim((string)$_POST['fila3']) : '';
+        $manualValues['fila4'] = isset($_POST['fila4']) ? trim((string)$_POST['fila4']) : '';
         $manualValues['tema'] = (isset($_POST['tema']) && $_POST['tema'] === 'rojo-azul') ? 'rojo-azul' : 'azul-rojo';
 
-        $f1 = parse_fila_input($manualValues['fila1']);
-        $f2 = parse_fila_input($manualValues['fila2']);
-        $f3 = parse_fila_input($manualValues['fila3']);
+        $filasInput = [
+            parse_fila_input($manualValues['fila1']),
+            parse_fila_input($manualValues['fila2']),
+            parse_fila_input($manualValues['fila3']),
+        ];
+        if ($manualValues['tipo'] === '80') {
+            $filasInput[] = parse_fila_input($manualValues['fila4']);
+        }
 
-        [$ok, $res] = save_new_custom_carton([$f1, $f2, $f3], 'Manual', $manualValues['tema']);
+        [$ok, $res] = save_new_custom_carton($filasInput, 'Manual', $manualValues['tema'], $manualValues['tipo']);
         if ($ok) {
             header('Location: index.php?creado=' . (int)$res);
             exit;
@@ -51,19 +63,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $formError = (string)$res;
     } elseif ($accion === 'editar_carton') {
         $editId = isset($_POST['id']) ? (int)$_POST['id'] : 0;
+        $editTipo = (isset($_POST['tipo']) && $_POST['tipo'] === '80') ? '80' : '90';
         $editValues = [
             'id' => $editId,
+            'tipo' => $editTipo,
             'fila1' => isset($_POST['fila1']) ? trim((string)$_POST['fila1']) : '',
             'fila2' => isset($_POST['fila2']) ? trim((string)$_POST['fila2']) : '',
             'fila3' => isset($_POST['fila3']) ? trim((string)$_POST['fila3']) : '',
+            'fila4' => isset($_POST['fila4']) ? trim((string)$_POST['fila4']) : '',
             'tema' => (isset($_POST['tema']) && $_POST['tema'] === 'rojo-azul') ? 'rojo-azul' : 'azul-rojo',
         ];
 
-        $f1 = parse_fila_input($editValues['fila1']);
-        $f2 = parse_fila_input($editValues['fila2']);
-        $f3 = parse_fila_input($editValues['fila3']);
+        $filasInput = [
+            parse_fila_input($editValues['fila1']),
+            parse_fila_input($editValues['fila2']),
+            parse_fila_input($editValues['fila3']),
+        ];
+        if ($editTipo === '80') {
+            $filasInput[] = parse_fila_input($editValues['fila4']);
+        }
 
-        [$ok, $err] = update_existing_carton($editId, [$f1, $f2, $f3], $editValues['tema']);
+        [$ok, $err] = update_existing_carton($editId, $filasInput, $editValues['tema'], $editTipo);
         if ($ok) {
             header('Location: index.php?gestionar=1&actualizado=' . $editId);
             exit;
@@ -96,9 +116,11 @@ if ($isManageMode) {
             $cEdit = $cartones[$editingId];
             $editValues = [
                 'id' => $editingId,
-                'fila1' => implode(', ', $cEdit['filas_raw'][0]),
-                'fila2' => implode(', ', $cEdit['filas_raw'][1]),
-                'fila3' => implode(', ', $cEdit['filas_raw'][2]),
+                'tipo' => $cEdit['tipo'] === '80' ? '80' : '90',
+                'fila1' => isset($cEdit['filas_raw'][0]) ? implode(', ', $cEdit['filas_raw'][0]) : '',
+                'fila2' => isset($cEdit['filas_raw'][1]) ? implode(', ', $cEdit['filas_raw'][1]) : '',
+                'fila3' => isset($cEdit['filas_raw'][2]) ? implode(', ', $cEdit['filas_raw'][2]) : '',
+                'fila4' => isset($cEdit['filas_raw'][3]) ? implode(', ', $cEdit['filas_raw'][3]) : '',
                 'tema' => $cEdit['tema'],
             ];
         }
@@ -136,10 +158,20 @@ if ($isManageMode) {
 
 function format_carton_badge(array $carton): string
 {
+    $bolas = $carton['max_bola'] . ' bolas';
     if ($carton['tira'] > 0 && $carton['origen'] === 'Original') {
-        return 'Tira ' . $carton['tira'];
+        return $bolas . ' · Tira ' . $carton['tira'];
     }
-    return $carton['origen'];
+    return $bolas . ' · ' . $carton['origen'];
+}
+
+function format_carton_sr_numbers(array $carton): string
+{
+    $parts = [];
+    foreach ($carton['filas_raw'] as $idx => $filaNums) {
+        $parts[] = 'Fila ' . ($idx + 1) . ': ' . implode(', ', $filaNums);
+    }
+    return implode('. ', $parts);
 }
 ?>
 <!DOCTYPE html>
@@ -203,14 +235,32 @@ function format_carton_badge(array $carton): string
                         <input type="hidden" name="accion" value="editar_carton">
                         <input type="hidden" name="id" value="<?= $editingId ?>">
 
-                        <p class="form-help">
-                            Introduce exactamente <strong>5 números por fila</strong> (del 1 al 90),
-                            separados por comas o espacios, sin repetir números ni repetir columna en la misma fila.
+                        <div class="manual-grid" style="margin-bottom:0.85rem;">
+                            <div class="input-group">
+                                <label for="edit-tipo">Modalidad del cartón</label>
+                                <select id="edit-tipo" name="tipo" class="select-input" data-tipo-toggle="edit">
+                                    <option value="90"<?= $editValues['tipo'] === '90' ? ' selected' : '' ?>>90 bolas (3 filas × 5 números)</option>
+                                    <option value="80"<?= $editValues['tipo'] === '80' ? ' selected' : '' ?>>80 bolas (4 filas × 4 números)</option>
+                                </select>
+                            </div>
+                            <div class="input-group">
+                                <label for="edit-tema">Color del cartón</label>
+                                <select id="edit-tema" name="tema" class="select-input">
+                                    <option value="azul-rojo"<?= $editValues['tema'] === 'azul-rojo' ? ' selected' : '' ?>>Borde azul / estrellas rojas</option>
+                                    <option value="rojo-azul"<?= $editValues['tema'] === 'rojo-azul' ? ' selected' : '' ?>>Borde rojo / estrellas azules</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <p class="form-help" id="edit-help-text">
+                            <?= $editValues['tipo'] === '80'
+                                ? 'Introduce exactamente 4 números por fila (del 1 al 80), uno por columna (1-20, 21-40, 41-60, 61-80).'
+                                : 'Introduce exactamente 5 números por fila (del 1 al 90), sin repetir números ni repetir columna en la misma fila.' ?>
                         </p>
 
                         <div class="manual-grid">
                             <div class="input-group">
-                                <label for="edit-fila1">Fila 1 (5 números)</label>
+                                <label for="edit-fila1">Fila 1</label>
                                 <input
                                     id="edit-fila1"
                                     name="fila1"
@@ -221,7 +271,7 @@ function format_carton_badge(array $carton): string
                                 >
                             </div>
                             <div class="input-group">
-                                <label for="edit-fila2">Fila 2 (5 números)</label>
+                                <label for="edit-fila2">Fila 2</label>
                                 <input
                                     id="edit-fila2"
                                     name="fila2"
@@ -232,7 +282,7 @@ function format_carton_badge(array $carton): string
                                 >
                             </div>
                             <div class="input-group">
-                                <label for="edit-fila3">Fila 3 (5 números)</label>
+                                <label for="edit-fila3">Fila 3</label>
                                 <input
                                     id="edit-fila3"
                                     name="fila3"
@@ -242,12 +292,15 @@ function format_carton_badge(array $carton): string
                                     required
                                 >
                             </div>
-                            <div class="input-group">
-                                <label for="edit-tema">Color del cartón</label>
-                                <select id="edit-tema" name="tema" class="select-input">
-                                    <option value="azul-rojo"<?= $editValues['tema'] === 'azul-rojo' ? ' selected' : '' ?>>Borde azul / estrellas rojas</option>
-                                    <option value="rojo-azul"<?= $editValues['tema'] === 'rojo-azul' ? ' selected' : '' ?>>Borde rojo / estrellas azules</option>
-                                </select>
+                            <div class="input-group" id="edit-fila4-wrap"<?= $editValues['tipo'] === '80' ? '' : ' hidden' ?>>
+                                <label for="edit-fila4">Fila 4 (solo 80 bolas)</label>
+                                <input
+                                    id="edit-fila4"
+                                    name="fila4"
+                                    type="text"
+                                    class="text-input"
+                                    value="<?= htmlspecialchars($editValues['fila4'], ENT_QUOTES, 'UTF-8') ?>"
+                                >
                             </div>
                         </div>
 
@@ -274,9 +327,7 @@ function format_carton_badge(array $carton): string
                                     <strong>Cartón <?= $id ?></strong>
                                     <span class="carton-option-badge"><?= htmlspecialchars($badge, ENT_QUOTES, 'UTF-8') ?></span>
                                     <p class="manage-rows">
-                                        Fila 1: <?= htmlspecialchars(implode(', ', $carton['filas_raw'][0]), ENT_QUOTES, 'UTF-8') ?> ·
-                                        Fila 2: <?= htmlspecialchars(implode(', ', $carton['filas_raw'][1]), ENT_QUOTES, 'UTF-8') ?> ·
-                                        Fila 3: <?= htmlspecialchars(implode(', ', $carton['filas_raw'][2]), ENT_QUOTES, 'UTF-8') ?>
+                                        <?= htmlspecialchars(format_carton_sr_numbers($carton), ENT_QUOTES, 'UTF-8') ?>
                                     </p>
                                 </div>
                                 <div class="manage-actions">
@@ -307,7 +358,7 @@ function format_carton_badge(array $carton): string
             </section>
 
         <?php elseif ($selectedCarton === null): ?>
-            <!-- PANTALLA PRINCIPAL: SOLO LO IMPRESCINDIBLE ARRIBA -->
+            <!-- PANTALLA PRINCIPAL -->
             <?php if ($creadoId !== null): ?>
                 <div class="status-banner is-hit" role="status">
                     Cartón <?= $creadoId ?> creado y guardado correctamente.
@@ -338,22 +389,35 @@ function format_carton_badge(array $carton): string
                             </select>
                         </div>
                         <button type="submit" class="btn btn-primary">Comenzar a jugar</button>
+                        <button
+                            type="button"
+                            id="btn-toggle-cards"
+                            class="btn btn-secondary"
+                            aria-expanded="false"
+                            aria-controls="cards-list-panel"
+                        >
+                            Ver lista de cartones (<?= $totalCartones ?>)
+                        </button>
                     </form>
                 <?php else: ?>
-                    <p>No hay cartones disponibles. Crea uno en la configuración inferior.</p>
+                    <p>No hay cartones disponibles. Crea uno en la sección inferior de Herramientas.</p>
                 <?php endif; ?>
             </section>
 
             <?php if (!empty($cartones)): ?>
-                <section aria-label="Listado de cartones disponibles">
+                <!-- Lista de cartones oculta hasta pulsar «Ver lista de cartones» -->
+                <section id="cards-list-panel" class="cards-list-panel" aria-label="Listado de cartones disponibles" hidden>
                     <ul class="selector-grid">
                         <?php foreach ($cartones as $id => $carton): ?>
-                            <?php $badge = format_carton_badge($carton); ?>
+                            <?php
+                                $badge = format_carton_badge($carton);
+                                $srNumbers = format_carton_sr_numbers($carton);
+                            ?>
                             <li>
                                 <a
                                     class="carton-option tema-<?= htmlspecialchars($carton['tema'], ENT_QUOTES, 'UTF-8') ?>"
                                     href="index.php?carton=<?= $id ?>"
-                                    aria-label="Comenzar a jugar con el cartón <?= $id ?>, <?= htmlspecialchars($badge, ENT_QUOTES, 'UTF-8') ?>"
+                                    aria-label="Comenzar a jugar con el cartón <?= $id ?>, <?= htmlspecialchars($badge, ENT_QUOTES, 'UTF-8') ?>. <?= htmlspecialchars($srNumbers, ENT_QUOTES, 'UTF-8') ?>"
                                 >
                                     <span class="carton-option-title">
                                         <span>Cartón <?= $id ?></span>
@@ -364,7 +428,7 @@ function format_carton_badge(array $carton): string
                                         src="carton_img.php?id=<?= $id ?>"
                                         alt=""
                                         width="450"
-                                        height="195"
+                                        height="<?= $carton['tipo'] === '80' ? '245' : '195' ?>"
                                         loading="lazy"
                                     >
                                     <span class="carton-option-cta" aria-hidden="true">Comenzar a jugar →</span>
@@ -400,8 +464,17 @@ function format_carton_badge(array $carton): string
                     <div class="create-actions">
                         <form method="post" action="index.php" class="inline-form">
                             <input type="hidden" name="accion" value="crear_aleatorio">
+                            <input type="hidden" name="tipo" value="90">
                             <button type="submit" class="btn btn-primary">
-                                Crear cartón <?= $nextCartonId ?> aleatorio
+                                Crear cartón <?= $nextCartonId ?> aleatorio (90 bolas)
+                            </button>
+                        </form>
+
+                        <form method="post" action="index.php" class="inline-form">
+                            <input type="hidden" name="accion" value="crear_aleatorio">
+                            <input type="hidden" name="tipo" value="80">
+                            <button type="submit" class="btn btn-primary">
+                                Crear cartón <?= $nextCartonId ?> aleatorio (80 bolas)
                             </button>
                         </form>
 
@@ -410,19 +483,45 @@ function format_carton_badge(array $carton): string
                         </a>
                     </div>
 
+                    <div class="sound-bar">
+                        <label class="sound-toggle">
+                            <input type="checkbox" id="sound-enabled" checked>
+                            <span>Avisos con sonido</span>
+                        </label>
+                        <button type="button" id="btn-test-sound" class="btn btn-secondary">Probar sonido</button>
+                    </div>
+
                     <details class="config-panel"<?= ($formError !== null) ? ' open' : '' ?>>
                         <summary>Añadir nuevo cartón manualmente (Cartón <?= $nextCartonId ?>)</summary>
                         <form method="post" action="index.php" class="manual-form" novalidate>
                             <input type="hidden" name="accion" value="crear_manual">
-                            <p class="form-help">
-                                Introduce exactamente <strong>5 números por fila</strong> (del 1 al 90),
-                                separados por comas o espacios, sin repetir números ni repetir columna
-                                (decena: 1-9, 10-19, ..., 80-90) en la misma fila.
+
+                            <div class="manual-grid" style="margin-bottom:0.85rem;">
+                                <div class="input-group">
+                                    <label for="manual-tipo">Modalidad del cartón</label>
+                                    <select id="manual-tipo" name="tipo" class="select-input" data-tipo-toggle="manual">
+                                        <option value="90"<?= $manualValues['tipo'] === '90' ? ' selected' : '' ?>>90 bolas (3 filas × 5 números)</option>
+                                        <option value="80"<?= $manualValues['tipo'] === '80' ? ' selected' : '' ?>>80 bolas (4 filas × 4 números)</option>
+                                    </select>
+                                </div>
+                                <div class="input-group">
+                                    <label for="manual-tema">Color del cartón</label>
+                                    <select id="manual-tema" name="tema" class="select-input">
+                                        <option value="azul-rojo"<?= $manualValues['tema'] === 'azul-rojo' ? ' selected' : '' ?>>Borde azul / estrellas rojas</option>
+                                        <option value="rojo-azul"<?= $manualValues['tema'] === 'rojo-azul' ? ' selected' : '' ?>>Borde rojo / estrellas azules</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <p class="form-help" id="manual-help-text">
+                                <?= $manualValues['tipo'] === '80'
+                                    ? 'Introduce exactamente 4 números por fila (del 1 al 80), separados por comas o espacios, uno por columna (1-20, 21-40, 41-60, 61-80).'
+                                    : 'Introduce exactamente 5 números por fila (del 1 al 90), separados por comas o espacios, sin repetir números ni repetir columna en la misma fila.' ?>
                             </p>
 
                             <div class="manual-grid">
                                 <div class="input-group">
-                                    <label for="manual-fila1">Fila 1 (5 números)</label>
+                                    <label for="manual-fila1">Fila 1</label>
                                     <input
                                         id="manual-fila1"
                                         name="fila1"
@@ -435,7 +534,7 @@ function format_carton_badge(array $carton): string
                                 </div>
 
                                 <div class="input-group">
-                                    <label for="manual-fila2">Fila 2 (5 números)</label>
+                                    <label for="manual-fila2">Fila 2</label>
                                     <input
                                         id="manual-fila2"
                                         name="fila2"
@@ -448,7 +547,7 @@ function format_carton_badge(array $carton): string
                                 </div>
 
                                 <div class="input-group">
-                                    <label for="manual-fila3">Fila 3 (5 números)</label>
+                                    <label for="manual-fila3">Fila 3</label>
                                     <input
                                         id="manual-fila3"
                                         name="fila3"
@@ -460,12 +559,16 @@ function format_carton_badge(array $carton): string
                                     >
                                 </div>
 
-                                <div class="input-group">
-                                    <label for="manual-tema">Color del cartón</label>
-                                    <select id="manual-tema" name="tema" class="select-input">
-                                        <option value="azul-rojo"<?= $manualValues['tema'] === 'azul-rojo' ? ' selected' : '' ?>>Borde azul / estrellas rojas</option>
-                                        <option value="rojo-azul"<?= $manualValues['tema'] === 'rojo-azul' ? ' selected' : '' ?>>Borde rojo / estrellas azules</option>
-                                    </select>
+                                <div class="input-group" id="manual-fila4-wrap"<?= $manualValues['tipo'] === '80' ? '' : ' hidden' ?>>
+                                    <label for="manual-fila4">Fila 4 (solo 80 bolas)</label>
+                                    <input
+                                        id="manual-fila4"
+                                        name="fila4"
+                                        type="text"
+                                        class="text-input"
+                                        placeholder="Ej. 19, 39, 59, 79"
+                                        value="<?= htmlspecialchars($manualValues['fila4'], ENT_QUOTES, 'UTF-8') ?>"
+                                    >
                                 </div>
                             </div>
 
@@ -474,14 +577,6 @@ function format_carton_badge(array $carton): string
                             </div>
                         </form>
                     </details>
-
-                    <div class="sound-bar">
-                        <label class="sound-toggle">
-                            <input type="checkbox" id="sound-enabled" checked>
-                            <span>Avisos con sonido</span>
-                        </label>
-                        <button type="button" id="btn-test-sound" class="btn btn-secondary">Probar sonido</button>
-                    </div>
 
                     <details class="config-panel">
                         <summary>Opciones de accesibilidad y verbalización</summary>
@@ -507,22 +602,67 @@ function format_carton_badge(array $carton): string
                             </div>
                         </div>
                     </details>
+
+                    <details class="config-panel">
+                        <summary>Clave API de Gemini (importación por foto)</summary>
+                        <div class="gemini-config-body">
+                            <p class="form-help" style="margin-bottom:0.75rem;">
+                                Guarda aquí tu clave API de Google Gemini <strong>solo en este dispositivo</strong>
+                                (en el almacenamiento local de tu navegador, nunca en el servidor) para poder importar
+                                cartones desde fotos.
+                                <a
+                                    href="https://aistudio.google.com/app/apikey"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="external-link"
+                                >Obtener clave API de Gemini en Google AI Studio (abre una pestaña nueva)</a>.
+                            </p>
+
+                            <div class="gemini-key-row">
+                                <div class="input-group" style="flex:1 1 260px;">
+                                    <label for="gemini-api-key">Clave API de Gemini</label>
+                                    <input
+                                        id="gemini-api-key"
+                                        type="password"
+                                        class="text-input"
+                                        autocomplete="off"
+                                        spellcheck="false"
+                                        placeholder="AIza..."
+                                    >
+                                </div>
+                                <button type="button" id="btn-toggle-gemini-key" class="btn btn-secondary">Mostrar clave</button>
+                                <button type="button" id="btn-save-gemini-key" class="btn btn-primary">Guardar clave en local</button>
+                                <button type="button" id="btn-clear-gemini-key" class="btn btn-danger">Borrar clave</button>
+                            </div>
+                            <p id="gemini-key-status" class="gemini-key-status">No hay clave guardada todavía.</p>
+                        </div>
+                    </details>
                 </div>
             </section>
 
         <?php else: ?>
-            <!-- PANTALLA DE PARTIDA EN CURSO: PARTE SUPERIOR DESPEJADA -->
-            <?php $badgeSelected = format_carton_badge($selectedCarton); ?>
+            <!-- PANTALLA DE PARTIDA EN CURSO -->
+            <?php
+                $badgeSelected = format_carton_badge($selectedCarton);
+                $totalNums = count($selectedCarton['numeros']);
+                $firstRowLen = !empty($selectedCarton['filas_raw'][0]) ? count($selectedCarton['filas_raw'][0]) : 5;
+                $is80Play = ($selectedCarton['tipo'] === '80' && (int)$selectedCarton['cols'] === 4);
+            ?>
             <div
                 id="bingo-app"
                 data-carton-id="<?= $selectedCarton['id'] ?>"
                 data-carton-badge="<?= htmlspecialchars($badgeSelected, ENT_QUOTES, 'UTF-8') ?>"
                 data-carton-tema="<?= htmlspecialchars($selectedCarton['tema'], ENT_QUOTES, 'UTF-8') ?>"
+                data-tipo="<?= htmlspecialchars((string)$selectedCarton['tipo'], ENT_QUOTES, 'UTF-8') ?>"
+                data-max-bola="<?= (int)$selectedCarton['max_bola'] ?>"
+                data-rows="<?= (int)$selectedCarton['rows'] ?>"
+                data-cols="<?= (int)$selectedCarton['cols'] ?>"
+                data-col-headers="<?= htmlspecialchars(json_encode($selectedCarton['col_headers'], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
             >
                 <!-- Contenedor único de alertas ARIA para interrumpir al lector sin duplicados -->
                 <div id="sr-announcer" class="sr-only"></div>
 
-                <!-- Aviso visual de Línea o Bingo (sin aria-live propio para no duplicar anuncios) -->
+                <!-- Aviso visual de Línea o Bingo -->
                 <div id="prize-banner" class="prize-banner"></div>
                 <div id="prize-verify-wrap" class="prize-verify-wrap" hidden>
                     <button type="button" id="btn-show-big-prize" class="btn btn-primary btn-big-verify">
@@ -530,13 +670,13 @@ function format_carton_badge(array $carton): string
                     </button>
                 </div>
 
-                <!-- Panel superior: únicamente entrada de números y acciones esenciales (se oculta si se desactiva el modo accesibilidad) -->
+                <!-- Panel superior: entrada de números y acciones esenciales -->
                 <section id="game-controls-top" class="game-controls" aria-labelledby="titulo-controles">
                     <h2 id="titulo-controles" class="sr-only">Introducir número cantado en el cartón <?= $selectedCarton['id'] ?></h2>
 
                     <form id="call-form" class="call-form" novalidate>
                         <div class="input-group">
-                            <label for="numero-cantado">Número cantado (2 cifras, 01 a 90)</label>
+                            <label for="numero-cantado">Número cantado (2 cifras, 01 a <?= (int)$selectedCarton['max_bola'] ?>)</label>
                             <input
                                 id="numero-cantado"
                                 name="numero"
@@ -554,30 +694,32 @@ function format_carton_badge(array $carton): string
                         <button type="button" id="btn-read-missing" class="btn btn-secondary">¿Qué me falta?</button>
                     </form>
                     <p id="ayuda-numero" class="sr-only">
-                        Escribe 2 cifras (por ejemplo 03 o 34) y se comprobará automáticamente sin pulsar ningún botón.
+                        Escribe 2 cifras del 01 al <?= (int)$selectedCarton['max_bola'] ?> (por ejemplo 03 o 34) y se comprobará automáticamente.
                     </p>
                 </section>
 
                 <!-- Estado visual del último número o de «¿Qué me falta?» -->
                 <div id="status-banner" class="status-banner">
-                    Cartón <?= $selectedCarton['id'] ?> listo. Escribe un número cantado y pulsa Intro.
+                    Cartón <?= $selectedCarton['id'] ?> (<?= (int)$selectedCarton['max_bola'] ?> bolas) listo. Escribe 2 cifras del 01 al <?= (int)$selectedCarton['max_bola'] ?>.
                 </div>
 
-                <!-- Cartón de bingo (3 filas x 9 columnas) -->
+                <!-- Cartón de bingo (dinámico: 3x9 en 90 bolas, 4x4 en 80 bolas o RxC) -->
                 <section
                     id="card-wrapper"
-                    class="card-wrapper tema-<?= htmlspecialchars($selectedCarton['tema'], ENT_QUOTES, 'UTF-8') ?>"
-                    aria-label="Cartón de bingo número <?= $selectedCarton['id'] ?>"
+                    class="card-wrapper tema-<?= htmlspecialchars($selectedCarton['tema'], ENT_QUOTES, 'UTF-8') ?><?= $is80Play ? ' card-80' : '' ?>"
+                    aria-label="Cartón de bingo número <?= $selectedCarton['id'] ?>, <?= (int)$selectedCarton['max_bola'] ?> bolas"
                 >
-                    <table class="bingo-table">
+                    <table class="bingo-table<?= $is80Play ? ' bingo-table-80' : '' ?>">
                         <caption>
-                            Cartón <?= $selectedCarton['id'] ?> (<?= htmlspecialchars($badgeSelected, ENT_QUOTES, 'UTF-8') ?> — 15 números)
+                            Cartón <?= $selectedCarton['id'] ?> (<?= htmlspecialchars($badgeSelected, ENT_QUOTES, 'UTF-8') ?> — <?= $totalNums ?> números)
                         </caption>
                         <thead>
                             <tr>
                                 <th scope="col"><span class="sr-only">Fila</span></th>
-                                <?php foreach (BINGO_COLUMN_HEADERS as $colHeader): ?>
-                                    <th scope="col"><?= htmlspecialchars($colHeader, ENT_QUOTES, 'UTF-8') ?></th>
+                                <?php foreach ($selectedCarton['col_headers'] as $colIdx => $colHeader): ?>
+                                    <th scope="col" class="<?= $is80Play ? 'col80-head-' . $colIdx : '' ?>">
+                                        <?= htmlspecialchars($colHeader, ENT_QUOTES, 'UTF-8') ?>
+                                    </th>
                                 <?php endforeach; ?>
                             </tr>
                         </thead>
@@ -617,11 +759,11 @@ function format_carton_badge(array $carton): string
                 <section class="stats-grid" aria-label="Resumen de la partida">
                     <div class="stat-card">
                         <h3>Números marcados</h3>
-                        <p id="stat-marked" class="stat-value">0 de 15</p>
+                        <p id="stat-marked" class="stat-value">0 de <?= $totalNums ?></p>
                     </div>
                     <div class="stat-card">
                         <h3>A línea / A bingo</h3>
-                        <p id="stat-remaining" class="stat-value">5 a línea · 15 a bingo</p>
+                        <p id="stat-remaining" class="stat-value"><?= $firstRowLen ?> a línea · <?= $totalNums ?> a bingo</p>
                     </div>
                     <div class="stat-card">
                         <h3>Estado de línea</h3>
@@ -650,23 +792,25 @@ function format_carton_badge(array $carton): string
     </main>
 
     <footer class="site-footer">
-        Bingo para todos · <?= $totalCartones ?> cartones de 90 bolas
+        Bingo para todos · <?= $totalCartones ?> cartones (90 y 80 bolas)
     </footer>
 
-    <!-- Diálogo accesible de Ayuda (disponible en inicio y durante la partida sin perder progreso) -->
+    <!-- Diálogo accesible de Ayuda -->
     <dialog id="help-dialog" class="app-dialog" aria-labelledby="help-dialog-title">
         <div class="dialog-header">
             <h2 id="help-dialog-title">Ayuda de Bingo para todos</h2>
             <button type="button" id="btn-close-help" class="btn btn-secondary">Cerrar</button>
         </div>
         <div class="dialog-body">
-            <h3>1. Elegir o gestionar cartones</h3>
+            <h3>1. Elegir o gestionar cartones (90 y 80 bolas)</h3>
             <p>
-                En la pantalla principal elige cualquier cartón del desplegable o de la lista con imágenes y pulsa
-                <strong>Comenzar a jugar</strong>. En la parte inferior, bajo <strong>Herramientas y ayuda</strong>,
-                tienes el botón <strong>Herramientas</strong> (para crear cartones aleatorios, añadir cartones
-                manualmente, pulsar <strong>Editar cartones</strong> y ajustar la verbalización y sonido) y el botón
-                <strong>Ayuda</strong>.
+                En la pantalla principal puedes elegir un cartón del desplegable y pulsar
+                <strong>Comenzar a jugar</strong>, o pulsar <strong>Ver lista de cartones</strong> para desplegar la
+                galería con sus imágenes (el lector de pantalla leerá además todos los números de cada cartón por filas).
+                En la parte inferior, bajo <strong>Herramientas y ayuda</strong>, tienes el botón
+                <strong>Herramientas</strong> para crear cartones aleatorios de <strong>90 bolas</strong> (3×9, 15 números)
+                o de <strong>80 bolas</strong> (4×4, 16 números), añadir cartones manualmente, editar/eliminar cartones,
+                ajustar sonido y accesibilidad o guardar tu clave API de Gemini en local.
             </p>
 
             <h3>2. Configurar accesibilidad, verbalización y sonido antes de jugar</h3>
@@ -683,21 +827,20 @@ function format_carton_badge(array $carton): string
             <h3>3. Jugar una partida</h3>
             <p>
                 Durante la partida solo aparece lo imprescindible: escribe cada número cantado con <strong>2 cifras</strong>
-                (del <strong>01 al 90</strong>, por ejemplo <em>03</em> o <em>34</em>) y se comprobará automáticamente sin
-                pulsar ningún botón. Si lo tienes, se marcará en verde, sonará un aviso y se anunciará
-                <strong>«Sí»</strong> junto con los números que faltan para la fila más cercana a línea y para bingo.
-                Cuando falte <strong>1 número para línea</strong> o <strong>2 (o 1) para bingo</strong>, anunciará
-                directamente los números exactos (por ejemplo, <em>«45 y 66 para bingo»</em>). Si no lo tienes, anunciará
-                <strong>«No»</strong>.
+                (del <strong>01 al 90</strong> o del <strong>01 al 80</strong> según el cartón, por ejemplo <em>03</em> o
+                <em>34</em>) y se comprobará automáticamente sin pulsar ningún botón. Si lo tienes, se marcará en verde,
+                sonará un aviso y se anunciará <strong>«Sí»</strong> (interrumpiendo al lector) junto con los números que
+                faltan para la fila más cercana a línea y para bingo. Cuando falte <strong>1 número para línea</strong> o
+                <strong>2 (o 1) para bingo</strong>, anunciará directamente los números exactos (por ejemplo,
+                <em>«45 y 66 para bingo»</em>). Si no lo tienes, anunciará <strong>«No»</strong>.
             </p>
 
             <h3>4. Línea, Bingo y «¿Qué me falta?»</h3>
             <p>
-                La línea se canta una única vez al completar tu primera fila de 5 números. Al completar los 15 números
-                se canta <strong>Bingo</strong>. Con el botón <strong>¿Qué me falta?</strong> sabrás cuántos y qué
-                números faltan para la fila más cercana a línea (o filas empatadas) y los que faltan para bingo; el
-                texto mostrado en pantalla desaparecerá automáticamente a los 10 segundos. También dispones de
-                <strong>Deshacer último</strong> por si te equivocas al teclear.
+                La línea se canta una única vez al completar tu primera fila (5 números en 90 bolas o 4 números en 80 bolas).
+                Al completar todos los números del cartón se canta <strong>Bingo</strong>. Con <strong>¿Qué me falta?</strong>
+                sabrás cuántos y qué números faltan para la fila más cercana a línea (o filas empatadas) y para bingo; el
+                texto desaparece de pantalla a los 10 segundos. También dispones de <strong>Deshacer último</strong>.
             </p>
 
             <h3>5. Enseñar o compartir el cartón para comprobar Línea o Bingo</h3>
@@ -709,7 +852,14 @@ function format_carton_badge(array $carton): string
                 <strong>Descargar imagen</strong>.
             </p>
 
-            <h3>6. Terminar la partida y volver al inicio</h3>
+            <h3>6. Clave API de Gemini (preparación para fotos)</h3>
+            <p>
+                En <strong>Herramientas → Clave API de Gemini</strong> puedes guardar tu clave personal en el almacenamiento
+                local de tu navegador (incluye enlace directo a Google AI Studio) para la futura importación de cartones
+                desde fotos.
+            </p>
+
+            <h3>7. Terminar la partida y volver al inicio</h3>
             <p>
                 Para reiniciar la partida y volver a elegir otro cartón, pulsa el enlace principal
                 <strong>¡Bingo para todos!</strong> arriba del todo y confirma el aviso.
