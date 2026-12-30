@@ -159,20 +159,43 @@ if (isset($_GET['creado'])) {
 $actualizadoId = isset($_GET['actualizado']) ? filter_var($_GET['actualizado'], FILTER_VALIDATE_INT) : false;
 $eliminadoId = isset($_GET['eliminado']) ? filter_var($_GET['eliminado'], FILTER_VALIDATE_INT) : false;
 
-$selectedId = null;
-if (!$isManageMode && !$isBomboMode && isset($_GET['carton'])) {
-    $candidate = filter_var($_GET['carton'], FILTER_VALIDATE_INT);
-    if ($candidate !== false && isset($cartones[$candidate])) {
-        $selectedId = $candidate;
+$selectedIds = [];
+if (!$isManageMode && !$isBomboMode) {
+    $rawIds = [];
+    if (isset($_GET['cartones'])) {
+        if (is_array($_GET['cartones'])) {
+            $rawIds = $_GET['cartones'];
+        } else {
+            $rawIds = explode(',', (string)$_GET['cartones']);
+        }
+    } elseif (isset($_GET['carton'])) {
+        $rawIds = [$_GET['carton']];
+    }
+
+    foreach ($rawIds as $rawId) {
+        $candidate = filter_var($rawId, FILTER_VALIDATE_INT);
+        if ($candidate !== false && isset($cartones[$candidate]) && !in_array($candidate, $selectedIds, true)) {
+            $selectedIds[] = $candidate;
+            if (count($selectedIds) >= 4) {
+                break;
+            }
+        }
     }
 }
 
-$selectedCarton = $selectedId !== null ? $cartones[$selectedId] : null;
+$selectedCartones = [];
+foreach ($selectedIds as $sid) {
+    $selectedCartones[] = $cartones[$sid];
+}
+$selectedCarton = !empty($selectedCartones) ? $selectedCartones[0] : null;
+$isMultiPlay = count($selectedCartones) > 1;
 
 if ($isManageMode) {
     $pageTitle = 'Editar cartones — Bingo para todos';
 } elseif ($isBomboMode) {
     $pageTitle = 'Cantar números (Bombo) — Bingo para todos';
+} elseif ($isMultiPlay) {
+    $pageTitle = 'Cartones ' . implode(', ', $selectedIds) . ' — Bingo para todos';
 } elseif ($selectedCarton !== null) {
     $pageTitle = 'Cartón ' . $selectedCarton['id'] . ' — Bingo para todos';
 } else {
@@ -389,35 +412,8 @@ function format_carton_sr_numbers(array $carton): string
                 <section class="intro-panel bombo-controls-panel" aria-labelledby="titulo-bombo">
                     <h2 id="titulo-bombo">Bombo — Cantar números al azar</h2>
 
-                    <div class="bombo-settings-row">
-                        <div class="input-group">
-                            <label for="bombo-max-balls">Modalidad del bombo</label>
-                            <select id="bombo-max-balls" class="select-input">
-                                <option value="90" selected>90 bolas (1 al 90)</option>
-                                <option value="80">80 bolas (1 al 80)</option>
-                            </select>
-                        </div>
-
-                        <div class="input-group">
-                            <label for="bombo-speed">Pausa entre números</label>
-                            <select id="bombo-speed" class="select-input">
-                                <option value="0.5">0,5 segundos</option>
-                                <option value="1">1 segundo</option>
-                                <option value="1.5">1,5 segundos</option>
-                                <option value="2">2 segundos (muy rápido)</option>
-                                <option value="3">3 segundos (rápido)</option>
-                                <option value="4" selected>4 segundos (normal)</option>
-                                <option value="5">5 segundos</option>
-                                <option value="6">6 segundos (pausado)</option>
-                                <option value="8">8 segundos (lento)</option>
-                                <option value="10">10 segundos (muy lento)</option>
-                            </select>
-                        </div>
-                    </div>
-
                     <div class="bombo-actions-row">
                         <button type="button" id="btn-bombo-start" class="btn btn-primary">Empezar a cantar</button>
-                        <button type="button" id="btn-bombo-pause" class="btn btn-secondary" disabled>Pausar</button>
                         <button type="button" id="btn-bombo-stop" class="btn btn-danger" disabled>Parar y reiniciar partida</button>
                         <button
                             type="button"
@@ -481,32 +477,48 @@ function format_carton_sr_numbers(array $carton): string
             <?php endif; ?>
 
             <section class="intro-panel" aria-labelledby="titulo-selector">
-                <h2 id="titulo-selector">Elige un cartón para comenzar a jugar</h2>
+                <h2 id="titulo-selector">Elige de 1 a 4 cartones para comenzar a jugar</h2>
                 <?php if (!empty($cartones)): ?>
-                    <form class="quick-start-form" method="get" action="index.php">
-                        <div class="input-group">
-                            <label for="selector-carton">Número de cartón</label>
-                            <select id="selector-carton" name="carton" class="select-input">
-                                <?php foreach ($cartones as $id => $carton): ?>
-                                    <option value="<?= $id ?>"<?= ($creadoId === $id) ? ' selected' : '' ?>>
-                                        Cartón <?= $id ?> (<?= htmlspecialchars(format_carton_badge($carton), ENT_QUOTES, 'UTF-8') ?>)
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+                    <form class="quick-start-form multi-start-form" method="get" action="index.php">
+                        <div class="multi-select-grid">
+                            <div class="input-group">
+                                <label for="selector-carton-1">Cartón 1</label>
+                                <select id="selector-carton-1" name="cartones[]" class="select-input">
+                                    <?php foreach ($cartones as $id => $carton): ?>
+                                        <option value="<?= $id ?>"<?= ($creadoId === $id) ? ' selected' : '' ?>>
+                                            Cartón <?= $id ?> (<?= htmlspecialchars(format_carton_badge($carton), ENT_QUOTES, 'UTF-8') ?>)
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+
+                            <?php for ($slot = 2; $slot <= 4; $slot++): ?>
+                                <div class="input-group">
+                                    <label for="selector-carton-<?= $slot ?>">Cartón <?= $slot ?> (opcional)</label>
+                                    <select id="selector-carton-<?= $slot ?>" name="cartones[]" class="select-input">
+                                        <option value="">Ninguno</option>
+                                        <?php foreach ($cartones as $id => $carton): ?>
+                                            <option value="<?= $id ?>">
+                                                Cartón <?= $id ?> (<?= htmlspecialchars(format_carton_badge($carton), ENT_QUOTES, 'UTF-8') ?>)
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                            <?php endfor; ?>
                         </div>
-                        <button type="submit" class="btn btn-primary">Comenzar a jugar</button>
-                        <button
-                            type="button"
-                            id="btn-toggle-cards"
-                            class="btn btn-secondary"
-                            aria-expanded="false"
-                            aria-controls="cards-list-panel"
-                        >
-                            Ver lista de cartones (<?= $totalCartones ?>)
-                        </button>
-                        <a href="index.php?bombo=1" class="btn btn-secondary">
-                            Cantar números (Bombo)
-                        </a>
+
+                        <div class="action-group" style="margin-top:0.85rem;">
+                            <button type="submit" class="btn btn-primary">Comenzar a jugar</button>
+                            <button
+                                type="button"
+                                id="btn-toggle-cards"
+                                class="btn btn-secondary"
+                                aria-expanded="false"
+                                aria-controls="cards-list-panel"
+                            >
+                                Ver lista de cartones (<?= $totalCartones ?>)
+                            </button>
+                        </div>
                     </form>
                 <?php else: ?>
                     <p>No hay cartones disponibles. Crea uno en la sección inferior de Herramientas.</p>
@@ -515,7 +527,19 @@ function format_carton_sr_numbers(array $carton): string
 
             <?php if (!empty($cartones)): ?>
                 <!-- Lista de cartones oculta hasta pulsar «Ver lista de cartones» -->
-                <section id="cards-list-panel" class="cards-list-panel" aria-label="Listado de cartones disponibles" hidden>
+                <section id="cards-list-panel" class="cards-list-panel" aria-labelledby="cards-list-heading" hidden>
+                    <h3 id="cards-list-heading" class="section-subtitle" tabindex="-1">
+                        Lista de cartones disponibles (<?= $totalCartones ?>)
+                    </h3>
+
+                    <div id="multi-pick-bar" class="cards-filter-bar multi-pick-bar" hidden>
+                        <p id="multi-pick-status" class="cards-filter-count">0 cartones seleccionados (máximo 4).</p>
+                        <div class="action-group">
+                            <button type="button" id="btn-play-picked" class="btn btn-primary">Jugar con los seleccionados</button>
+                            <button type="button" id="btn-clear-picked" class="btn btn-secondary">Limpiar selección</button>
+                        </div>
+                    </div>
+
                     <?php if ($presentTypesCount > 1): ?>
                         <div class="cards-filter-bar">
                             <div class="input-group">
@@ -543,31 +567,98 @@ function format_carton_sr_numbers(array $carton): string
                                 $badge = format_carton_badge($carton);
                                 $srNumbers = format_carton_sr_numbers($carton);
                             ?>
-                            <li data-card-tipo="<?= htmlspecialchars((string)$carton['tipo'], ENT_QUOTES, 'UTF-8') ?>">
-                                <a
-                                    class="carton-option tema-<?= htmlspecialchars($carton['tema'], ENT_QUOTES, 'UTF-8') ?>"
-                                    href="index.php?carton=<?= $id ?>"
-                                    aria-label="Comenzar a jugar con el cartón <?= $id ?>, <?= htmlspecialchars($badge, ENT_QUOTES, 'UTF-8') ?>. <?= htmlspecialchars($srNumbers, ENT_QUOTES, 'UTF-8') ?>"
-                                >
-                                    <span class="carton-option-title">
-                                        <span>Cartón <?= $id ?></span>
-                                        <span class="carton-option-badge"><?= htmlspecialchars($badge, ENT_QUOTES, 'UTF-8') ?></span>
-                                    </span>
-                                    <img
-                                        class="carton-thumb"
-                                        src="carton_img.php?id=<?= $id ?>"
-                                        alt=""
-                                        width="450"
-                                        height="<?= ($carton['tipo'] === '80' || $carton['tipo'] === '80_5') ? '245' : '195' ?>"
-                                        loading="lazy"
+                            <li data-card-tipo="<?= htmlspecialchars((string)$carton['tipo'], ENT_QUOTES, 'UTF-8') ?>" class="card-grid-item">
+                                <div class="carton-option-box tema-<?= htmlspecialchars($carton['tema'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <a
+                                        class="carton-option-link"
+                                        href="index.php?carton=<?= $id ?>"
+                                        aria-label="Comenzar a jugar con el cartón <?= $id ?>, <?= htmlspecialchars($badge, ENT_QUOTES, 'UTF-8') ?>. <?= htmlspecialchars($srNumbers, ENT_QUOTES, 'UTF-8') ?>"
                                     >
-                                    <span class="carton-option-cta" aria-hidden="true">Comenzar a jugar →</span>
-                                </a>
+                                        <span class="carton-option-title">
+                                            <span>Cartón <?= $id ?></span>
+                                            <span class="carton-option-badge"><?= htmlspecialchars($badge, ENT_QUOTES, 'UTF-8') ?></span>
+                                        </span>
+                                        <img
+                                            class="carton-thumb"
+                                            src="carton_img.php?id=<?= $id ?>"
+                                            alt=""
+                                            width="450"
+                                            height="<?= ($carton['tipo'] === '80' || $carton['tipo'] === '80_5') ? '245' : '195' ?>"
+                                        >
+                                        <span class="carton-option-cta" aria-hidden="true">Jugar solo con este →</span>
+                                    </a>
+                                    <label class="card-pick-label">
+                                        <input type="checkbox" class="multi-card-check" value="<?= $id ?>">
+                                        <span>Añadir cartón <?= $id ?> a partida múltiple</span>
+                                    </label>
+                                </div>
                             </li>
                         <?php endforeach; ?>
                     </ul>
                 </section>
             <?php endif; ?>
+
+            <!-- BLOQUE 2: BOMBO (CANTAR NÚMEROS AL AZAR) -->
+            <section class="intro-panel" aria-labelledby="titulo-bombo-home">
+                <div class="section-header-bar">
+                    <h2 id="titulo-bombo-home" style="margin:0;">Bombo — Cantar números al azar</h2>
+                    <button
+                        type="button"
+                        id="btn-toggle-bombo"
+                        class="btn btn-secondary"
+                        aria-expanded="false"
+                        aria-controls="bombo-home-panel"
+                    >
+                        Abrir bombo
+                    </button>
+                </div>
+
+                <div id="bombo-home-panel" class="bombo-home-panel" hidden>
+                    <div id="bombo-app">
+                        <div class="bombo-actions-row">
+                            <button type="button" id="btn-bombo-start" class="btn btn-primary">Empezar a cantar</button>
+                            <button type="button" id="btn-bombo-stop" class="btn btn-danger" disabled>Parar y reiniciar partida</button>
+                            <button
+                                type="button"
+                                id="btn-bombo-toggle-called"
+                                class="btn btn-secondary"
+                                aria-expanded="false"
+                                aria-controls="bombo-called-panel"
+                            >
+                                Ver números cantados (0)
+                            </button>
+                        </div>
+
+                        <div class="bombo-display bombo-display-compact" aria-label="Último número cantado">
+                            <div id="bombo-current-ball" class="bombo-current-ball bombo-ball-md" aria-hidden="true">—</div>
+                            <div class="bombo-display-info">
+                                <p id="bombo-state-text" class="bombo-state-text">
+                                    Listo para empezar. Pulsa «Empezar a cantar».
+                                </p>
+                                <p id="bombo-counter" class="bombo-counter">
+                                    Cantados: 0 de 90 · Quedan: 90
+                                </p>
+                            </div>
+                        </div>
+
+                        <section id="bombo-called-panel" class="bombo-called-panel" aria-labelledby="titulo-revisar-cantados-home" hidden>
+                            <h3 id="titulo-revisar-cantados-home" class="sr-only">Números cantados del bombo</h3>
+                            <div class="bombo-review-block">
+                                <h4>Ordenados de menor a mayor</h4>
+                                <p id="bombo-sorted-list" class="bombo-list-text">Todavía no se ha cantado ningún número.</p>
+                            </div>
+                            <div class="bombo-review-block">
+                                <h4>Por orden de salida (del último al primero)</h4>
+                                <p id="bombo-recent-list" class="bombo-list-text">Todavía no se ha cantado ningún número.</p>
+                            </div>
+                            <div class="bombo-review-block">
+                                <h4>Tablero completo</h4>
+                                <div id="bombo-board" class="bombo-board" aria-hidden="true"></div>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+            </section>
 
             <!-- HERRAMIENTAS Y AYUDA EN LA PARTE INFERIOR -->
             <section class="intro-panel config-footer-panel" aria-labelledby="titulo-herramientas-ayuda">
@@ -715,6 +806,35 @@ function format_carton_sr_numbers(array $carton): string
                     </details>
 
                     <details class="config-panel">
+                        <summary>Opciones del bombo (modalidad y pausa entre números)</summary>
+                        <div class="config-body">
+                            <div class="input-group">
+                                <label for="bombo-max-balls">Tipo de bombo</label>
+                                <select id="bombo-max-balls" class="select-input">
+                                    <option value="90" selected>90 bolas (1 al 90)</option>
+                                    <option value="80">80 bolas (1 al 80)</option>
+                                </select>
+                            </div>
+
+                            <div class="input-group">
+                                <label for="bombo-speed">Pausa entre números</label>
+                                <select id="bombo-speed" class="select-input">
+                                    <option value="0.5">0,5 segundos (muy rápido)</option>
+                                    <option value="1">1 segundo (rápido)</option>
+                                    <option value="1.5">1,5 segundos</option>
+                                    <option value="2">2 segundos</option>
+                                    <option value="3">3 segundos</option>
+                                    <option value="4" selected>4 segundos (normal)</option>
+                                    <option value="5">5 segundos</option>
+                                    <option value="6">6 segundos (pausado)</option>
+                                    <option value="8">8 segundos (lento)</option>
+                                    <option value="10">10 segundos (muy lento)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </details>
+
+                    <details class="config-panel">
                         <summary>Opciones de accesibilidad y verbalización</summary>
                         <div class="config-body">
                             <label class="sound-toggle">
@@ -777,23 +897,25 @@ function format_carton_sr_numbers(array $carton): string
             </section>
 
         <?php else: ?>
-            <!-- PANTALLA DE PARTIDA EN CURSO -->
+            <!-- PANTALLA DE PARTIDA EN CURSO (1 A 4 CARTONES SIMULTÁNEOS) -->
             <?php
-                $badgeSelected = format_carton_badge($selectedCarton);
-                $totalNums = count($selectedCarton['numeros']);
-                $firstRowLen = !empty($selectedCarton['filas_raw'][0]) ? count($selectedCarton['filas_raw'][0]) : 5;
-                $is80Play = ($selectedCarton['tipo'] === '80' && (int)$selectedCarton['cols'] === 4);
+                $maxBolaGame = 80;
+                $totalNumsAll = 0;
+                foreach ($selectedCartones as $sc) {
+                    if ((int)$sc['max_bola'] > $maxBolaGame) {
+                        $maxBolaGame = (int)$sc['max_bola'];
+                    }
+                    $totalNumsAll += count($sc['numeros']);
+                }
+                $idsListStr = implode(',', $selectedIds);
+                $gameLabel = $isMultiPlay
+                    ? 'Cartones ' . implode(', ', $selectedIds)
+                    : 'Cartón ' . $selectedCartones[0]['id'];
             ?>
             <div
                 id="bingo-app"
-                data-carton-id="<?= $selectedCarton['id'] ?>"
-                data-carton-badge="<?= htmlspecialchars($badgeSelected, ENT_QUOTES, 'UTF-8') ?>"
-                data-carton-tema="<?= htmlspecialchars($selectedCarton['tema'], ENT_QUOTES, 'UTF-8') ?>"
-                data-tipo="<?= htmlspecialchars((string)$selectedCarton['tipo'], ENT_QUOTES, 'UTF-8') ?>"
-                data-max-bola="<?= (int)$selectedCarton['max_bola'] ?>"
-                data-rows="<?= (int)$selectedCarton['rows'] ?>"
-                data-cols="<?= (int)$selectedCarton['cols'] ?>"
-                data-col-headers="<?= htmlspecialchars(json_encode($selectedCarton['col_headers'], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
+                data-carton-ids="<?= htmlspecialchars($idsListStr, ENT_QUOTES, 'UTF-8') ?>"
+                data-max-bola="<?= $maxBolaGame ?>"
             >
                 <!-- Contenedor único de alertas ARIA para interrumpir al lector sin duplicados -->
                 <div id="sr-announcer" class="sr-only"></div>
@@ -808,11 +930,11 @@ function format_carton_sr_numbers(array $carton): string
 
                 <!-- Panel superior: entrada de números y acciones esenciales -->
                 <section id="game-controls-top" class="game-controls" aria-labelledby="titulo-controles">
-                    <h2 id="titulo-controles" class="sr-only">Introducir número cantado en el cartón <?= $selectedCarton['id'] ?></h2>
+                    <h2 id="titulo-controles" class="sr-only">Introducir número cantado en <?= htmlspecialchars($gameLabel, ENT_QUOTES, 'UTF-8') ?></h2>
 
                     <form id="call-form" class="call-form" novalidate>
                         <div class="input-group">
-                            <label for="numero-cantado">Número cantado (2 cifras, 01 a <?= (int)$selectedCarton['max_bola'] ?>)</label>
+                            <label for="numero-cantado">Número cantado (2 cifras, 01 a <?= $maxBolaGame ?>)</label>
                             <input
                                 id="numero-cantado"
                                 name="numero"
@@ -822,7 +944,6 @@ function format_carton_sr_numbers(array $carton): string
                                 pattern="[0-9]*"
                                 maxlength="2"
                                 autocomplete="off"
-                                placeholder="Ej. 03 o 34"
                                 aria-describedby="ayuda-numero"
                             >
                         </div>
@@ -830,42 +951,26 @@ function format_carton_sr_numbers(array $carton): string
                         <button type="button" id="btn-read-missing" class="btn btn-secondary">¿Qué me falta?</button>
                     </form>
                     <p id="ayuda-numero" class="sr-only">
-                        Escribe 2 cifras del 01 al <?= (int)$selectedCarton['max_bola'] ?> (por ejemplo 03 o 34) y se comprobará automáticamente.
+                        Escribe 2 cifras del 01 al <?= $maxBolaGame ?> (por ejemplo 03 o 34) y se comprobará automáticamente en <?= $isMultiPlay ? 'todos tus cartones' : 'tu cartón' ?>.
                     </p>
                 </section>
 
-                <!-- Bombo automático opcional integrado para cantar números mientras juegas este cartón -->
+                <!-- Bombo automático opcional integrado para cantar números mientras juegas -->
                 <details class="config-panel bombo-inline-panel" id="bombo-inline-details">
                     <summary>Bombo automático (cantar números mientras juegas)</summary>
-                    <div id="bombo-app" data-bombo-fixed-max="<?= (int)$selectedCarton['max_bola'] ?>" class="bombo-inline-body">
+                    <div id="bombo-app" data-bombo-fixed-max="<?= $maxBolaGame ?>" class="bombo-inline-body">
                         <div class="bombo-settings-row">
-                            <div class="input-group">
-                                <label for="bombo-speed">Pausa entre números</label>
-                                <select id="bombo-speed" class="select-input">
-                                    <option value="0.5">0,5 segundos</option>
-                                    <option value="1">1 segundo</option>
-                                    <option value="1.5">1,5 segundos</option>
-                                    <option value="2">2 segundos (muy rápido)</option>
-                                    <option value="3">3 segundos (rápido)</option>
-                                    <option value="4" selected>4 segundos (normal)</option>
-                                    <option value="5">5 segundos</option>
-                                    <option value="6">6 segundos (pausado)</option>
-                                    <option value="8">8 segundos (lento)</option>
-                                    <option value="10">10 segundos (muy lento)</option>
-                                </select>
-                            </div>
                             <div class="bombo-inline-ball-wrap">
                                 <span id="bombo-current-ball" class="bombo-current-ball bombo-ball-sm" aria-hidden="true">—</span>
                                 <div>
-                                    <p id="bombo-state-text" class="bombo-state-text" style="font-size:0.98rem;">Listo (<?= (int)$selectedCarton['max_bola'] ?> bolas).</p>
-                                    <p id="bombo-counter" class="bombo-counter" style="font-size:0.9rem;">Cantados: 0 de <?= (int)$selectedCarton['max_bola'] ?> · Quedan: <?= (int)$selectedCarton['max_bola'] ?></p>
+                                    <p id="bombo-state-text" class="bombo-state-text" style="font-size:0.98rem;">Listo (<?= $maxBolaGame ?> bolas).</p>
+                                    <p id="bombo-counter" class="bombo-counter" style="font-size:0.9rem;">Cantados: 0 de <?= $maxBolaGame ?> · Quedan: <?= $maxBolaGame ?></p>
                                 </div>
                             </div>
                         </div>
 
                         <div class="bombo-actions-row">
                             <button type="button" id="btn-bombo-start" class="btn btn-primary">Empezar a cantar</button>
-                            <button type="button" id="btn-bombo-pause" class="btn btn-secondary" disabled>Pausar</button>
                             <button type="button" id="btn-bombo-stop" class="btn btn-danger" disabled>Parar y reiniciar bombo</button>
                             <button
                                 type="button"
@@ -876,6 +981,13 @@ function format_carton_sr_numbers(array $carton): string
                             >
                                 Ver números cantados (0)
                             </button>
+                        </div>
+
+                        <div class="bombo-automark-row">
+                            <label class="sound-toggle">
+                                <input type="checkbox" id="bombo-auto-mark">
+                                <span>Jugar solo (marcar los números automáticamente al cantarlos)</span>
+                            </label>
                         </div>
 
                         <section id="bombo-called-panel" class="bombo-called-panel" aria-labelledby="titulo-revisar-cantados" hidden>
@@ -898,70 +1010,101 @@ function format_carton_sr_numbers(array $carton): string
 
                 <!-- Estado visual del último número o de «¿Qué me falta?» -->
                 <div id="status-banner" class="status-banner">
-                    Cartón <?= $selectedCarton['id'] ?> (<?= (int)$selectedCarton['max_bola'] ?> bolas) listo. Escribe 2 cifras del 01 al <?= (int)$selectedCarton['max_bola'] ?>.
+                    <?= htmlspecialchars($gameLabel, ENT_QUOTES, 'UTF-8') ?> (<?= $maxBolaGame ?> bolas) listo<?= $isMultiPlay ? 's' : '' ?>. Escribe 2 cifras del 01 al <?= $maxBolaGame ?>.
                 </div>
 
-                <!-- Cartón de bingo (dinámico: 3x9 en 90 bolas, 4x4 en 80 bolas o RxC) -->
-                <section
-                    id="card-wrapper"
-                    class="card-wrapper tema-<?= htmlspecialchars($selectedCarton['tema'], ENT_QUOTES, 'UTF-8') ?><?= $is80Play ? ' card-80' : '' ?>"
-                    aria-label="Cartón de bingo número <?= $selectedCarton['id'] ?>, <?= (int)$selectedCarton['max_bola'] ?> bolas"
-                >
-                    <table class="bingo-table<?= $is80Play ? ' bingo-table-80' : '' ?>">
-                        <caption>
-                            Cartón <?= $selectedCarton['id'] ?> (<?= htmlspecialchars($badgeSelected, ENT_QUOTES, 'UTF-8') ?> — <?= $totalNums ?> números)
-                        </caption>
-                        <thead>
-                            <tr>
-                                <th scope="col"><span class="sr-only">Fila</span></th>
-                                <?php foreach ($selectedCarton['col_headers'] as $colIdx => $colHeader): ?>
-                                    <th scope="col" class="<?= $is80Play ? 'col80-head-' . $colIdx : '' ?>">
-                                        <?= htmlspecialchars($colHeader, ENT_QUOTES, 'UTF-8') ?>
-                                    </th>
-                                <?php endforeach; ?>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($selectedCarton['filas'] as $rowIndex => $fila): ?>
-                                <tr id="fila-<?= $rowIndex + 1 ?>">
-                                    <th scope="row">Fila <?= $rowIndex + 1 ?></th>
-                                    <?php foreach ($fila as $colIndex => $valor): ?>
-                                        <?php if ($valor === null): ?>
-                                            <td class="cell-empty" aria-label="Casilla vacía">
-                                                <span aria-hidden="true">★</span>
-                                                <span class="sr-only">Vacía</span>
-                                            </td>
-                                        <?php else: ?>
-                                            <td>
-                                                <button
-                                                    type="button"
-                                                    class="cell-btn"
-                                                    data-num="<?= $valor ?>"
-                                                    data-row="<?= $rowIndex ?>"
-                                                    data-col="<?= $colIndex ?>"
-                                                    aria-pressed="false"
-                                                    aria-label="Número <?= $valor ?>, fila <?= $rowIndex + 1 ?>, sin marcar"
-                                                >
-                                                    <?= $valor ?>
-                                                </button>
-                                            </td>
-                                        <?php endif; ?>
+                <!-- Cartones en juego (1 a 4) -->
+                <div class="play-cards-stack">
+                    <?php foreach ($selectedCartones as $cardIdx => $sc): ?>
+                        <?php
+                            $badgeSc = format_carton_badge($sc);
+                            $totalNumsSc = count($sc['numeros']);
+                            $is80Sc = ($sc['tipo'] === '80' && (int)$sc['cols'] === 4);
+                        ?>
+                        <section
+                            class="card-wrapper tema-<?= htmlspecialchars($sc['tema'], ENT_QUOTES, 'UTF-8') ?><?= $is80Sc ? ' card-80' : '' ?>"
+                            data-play-card-index="<?= $cardIdx ?>"
+                            data-carton-id="<?= $sc['id'] ?>"
+                            data-carton-badge="<?= htmlspecialchars($badgeSc, ENT_QUOTES, 'UTF-8') ?>"
+                            data-carton-tema="<?= htmlspecialchars($sc['tema'], ENT_QUOTES, 'UTF-8') ?>"
+                            data-tipo="<?= htmlspecialchars((string)$sc['tipo'], ENT_QUOTES, 'UTF-8') ?>"
+                            data-max-bola="<?= (int)$sc['max_bola'] ?>"
+                            data-rows="<?= (int)$sc['rows'] ?>"
+                            data-cols="<?= (int)$sc['cols'] ?>"
+                            data-col-headers="<?= htmlspecialchars(json_encode($sc['col_headers'], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
+                            aria-label="Cartón de bingo número <?= $sc['id'] ?>, <?= (int)$sc['max_bola'] ?> bolas"
+                        >
+                            <table class="bingo-table<?= $is80Sc ? ' bingo-table-80' : '' ?>">
+                                <caption>
+                                    Cartón <?= $sc['id'] ?> (<?= htmlspecialchars($badgeSc, ENT_QUOTES, 'UTF-8') ?> — <?= $totalNumsSc ?> números)
+                                </caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col"><span class="sr-only">Fila</span></th>
+                                        <?php foreach ($sc['col_headers'] as $colIdx => $colHeader): ?>
+                                            <th scope="col" class="<?= $is80Sc ? 'col80-head-' . $colIdx : '' ?>">
+                                                <?= htmlspecialchars($colHeader, ENT_QUOTES, 'UTF-8') ?>
+                                            </th>
+                                        <?php endforeach; ?>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($sc['filas'] as $rowIndex => $fila): ?>
+                                        <tr data-card-row="<?= $cardIdx ?>-<?= $rowIndex ?>">
+                                            <th scope="row">Fila <?= $rowIndex + 1 ?></th>
+                                            <?php foreach ($fila as $colIndex => $valor): ?>
+                                                <?php if ($valor === null): ?>
+                                                    <td class="cell-empty" aria-label="Casilla vacía">
+                                                        <span aria-hidden="true">★</span>
+                                                        <span class="sr-only">Vacía</span>
+                                                    </td>
+                                                <?php else: ?>
+                                                    <td>
+                                                        <button
+                                                            type="button"
+                                                            class="cell-btn"
+                                                            data-card-index="<?= $cardIdx ?>"
+                                                            data-carton-id="<?= $sc['id'] ?>"
+                                                            data-num="<?= $valor ?>"
+                                                            data-row="<?= $rowIndex ?>"
+                                                            data-col="<?= $colIndex ?>"
+                                                            aria-pressed="false"
+                                                            aria-label="Cartón <?= $sc['id'] ?>, número <?= $valor ?>, fila <?= $rowIndex + 1 ?>, sin marcar"
+                                                        >
+                                                            <?= $valor ?>
+                                                        </button>
+                                                    </td>
+                                                <?php endif; ?>
+                                            <?php endforeach; ?>
+                                        </tr>
                                     <?php endforeach; ?>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </section>
+                                </tbody>
+                            </table>
+
+                            <div class="card-share-bar">
+                                <button type="button" class="btn btn-primary btn-card-big" data-card-action="big" data-card-index="<?= $cardIdx ?>">
+                                    Mostrar cartón <?= $sc['id'] ?> en grande
+                                </button>
+                                <button type="button" class="btn btn-secondary btn-card-copy" data-card-action="copy" data-card-index="<?= $cardIdx ?>">
+                                    Copiar imagen
+                                </button>
+                                <button type="button" class="btn btn-secondary btn-card-dl" data-card-action="download" data-card-index="<?= $cardIdx ?>">
+                                    Descargar imagen
+                                </button>
+                            </div>
+                        </section>
+                    <?php endforeach; ?>
+                </div>
 
                 <!-- Estadísticas e historial -->
                 <section class="stats-grid" aria-label="Resumen de la partida">
                     <div class="stat-card">
                         <h3>Números marcados</h3>
-                        <p id="stat-marked" class="stat-value">0 de <?= $totalNums ?></p>
+                        <p id="stat-marked" class="stat-value">0 de <?= $totalNumsAll ?></p>
                     </div>
                     <div class="stat-card">
                         <h3>A línea / A bingo</h3>
-                        <p id="stat-remaining" class="stat-value"><?= $firstRowLen ?> a línea · <?= $totalNums ?> a bingo</p>
+                        <p id="stat-remaining" class="stat-value">—</p>
                     </div>
                     <div class="stat-card">
                         <h3>Estado de línea</h3>
@@ -973,17 +1116,6 @@ function format_carton_sr_numbers(array $carton): string
                     <h3 id="titulo-historial">Últimos números cantados</h3>
                     <p id="history-empty" style="margin:0; color:#4b5563;">Todavía no se ha introducido ningún número.</p>
                     <ul id="history-list" class="history-list"></ul>
-                </section>
-
-                <!-- HERRAMIENTAS PARA ENSEÑAR O COMPARTIR EL CARTÓN -->
-                <section class="game-controls config-footer-panel" aria-labelledby="titulo-compartir-partida">
-                    <h2 id="titulo-compartir-partida" class="section-subtitle">Mostrar o compartir cartón</h2>
-
-                    <div class="action-group">
-                        <button type="button" id="btn-show-big" class="btn btn-primary">Mostrar cartón en grande</button>
-                        <button type="button" id="btn-copy-image" class="btn btn-secondary">Copiar cartón como imagen</button>
-                        <button type="button" id="btn-download-image" class="btn btn-secondary">Descargar imagen</button>
-                    </div>
                 </section>
             </div>
         <?php endif; ?>
@@ -1000,16 +1132,17 @@ function format_carton_sr_numbers(array $carton): string
             <button type="button" id="btn-close-help" class="btn btn-secondary">Cerrar</button>
         </div>
         <div class="dialog-body">
-            <h3>1. Elegir o gestionar cartones (90 y 80 bolas)</h3>
+            <h3>1. Elegir o gestionar cartones (hasta 4 a la vez, 90 y 80 bolas)</h3>
             <p>
-                En la pantalla principal puedes elegir un cartón del desplegable y pulsar
-                <strong>Comenzar a jugar</strong>, o pulsar <strong>Ver lista de cartones</strong> para desplegar la
-                galería con sus imágenes (el lector de pantalla leerá además todos los números de cada cartón por filas).
-                Cuando haya más de un tipo de cartón registrado, aparecerá un filtro por modalidad que se guarda en tu
-                navegador. En la parte inferior, bajo <strong>Herramientas y ayuda</strong>, tienes el botón
-                <strong>Herramientas</strong> para crear cartones aleatorios de <strong>90 bolas</strong> (3×9, 15 números)
-                o de <strong>80 bolas</strong> (4×4, 16 números), añadir cartones manualmente (en 90 bolas 3×5, 80 bolas 4×4
-                o 80 bolas 4×5), editar/eliminar cartones, ajustar sonido y accesibilidad o guardar tu clave API de Gemini en local.
+                En la pantalla principal puedes elegir <strong>de 1 a 4 cartones a la vez</strong> mediante los
+                desplegables y pulsar <strong>Comenzar a jugar</strong>, o pulsar <strong>Ver lista de cartones</strong>
+                para desplegar la galería con sus imágenes (el lector de pantalla leerá además todos los números de cada
+                cartón por filas) y marcar hasta 4 cartones con sus casillas. Cuando haya más de un tipo de cartón
+                registrado, aparecerá un filtro por modalidad guardado en tu navegador. En la parte inferior, bajo
+                <strong>Herramientas y ayuda</strong>, tienes <strong>Herramientas</strong> para crear cartones aleatorios
+                de <strong>90 bolas</strong> (3×9) o <strong>80 bolas</strong> (4×4), añadir cartones manualmente (90 bolas
+                3×5, 80 bolas 4×4 o 4×5), editar/eliminar cartones, configurar el bombo, sonido, accesibilidad y la clave
+                API de Gemini.
             </p>
 
             <h3>2. Configurar accesibilidad, verbalización y sonido antes de jugar</h3>
@@ -1051,16 +1184,17 @@ function format_carton_sr_numbers(array $carton): string
                 <strong>Descargar imagen</strong>.
             </p>
 
-            <h3>6. Cantar números automáticamente (Bombo) y caché de audios</h3>
+            <h3>6. Cantar números automáticamente (Bombo), jugar solo y caché de audios</h3>
             <p>
-                Puedes usar el <strong>Bombo</strong> tanto en pantalla independiente (pulsando <strong>Cantar números
-                (Bombo)</strong> en el inicio) como <strong>dentro de tu partida</strong> (abriendo <strong>Bombo
-                automático</strong> encima del cartón para jugar al mismo tiempo). Canta las bolas al azar con voz real
-                (90 u 80 bolas), con <strong>pausa configurable</strong> (0,5 a 10 segundos), botones de
-                <strong>Pausar</strong>, <strong>Reanudar</strong>, <strong>Parar y reiniciar</strong> y
-                <strong>Ver números cantados</strong> para revisar cartones. Los 90 audios se cargan en segundo plano y
-                se guardan en caché para próximas sesiones; puedes borrarlos en <strong>Herramientas → Borrar caché de
-                audios</strong>.
+                Puedes usar el <strong>Bombo</strong> tanto en la pantalla principal (pulsando <strong>Abrir bombo</strong>)
+                como <strong>dentro de tu partida</strong> (abriendo <strong>Bombo automático</strong> encima del cartón).
+                Dentro de una partida puedes activar <strong>Jugar solo (marcar los números automáticamente al
+                cantarlos)</strong> para que cada bola cantada se compruebe y marque sola en tus cartones: al hacer
+                <strong>Línea</strong> el bombo se pausa y pregunta si deseas continuar o quedarte en pausa para
+                comprobarla, y al hacer <strong>Bingo</strong> se detiene automáticamente. El <strong>tipo de bombo</strong> (90 u 80 bolas) y la <strong>pausa entre números</strong>
+                (desde 0,5 segundos muy rápido hasta 10 segundos) se configuran en <strong>Herramientas → Opciones del
+                bombo</strong>. Los 90 audios se cargan en segundo plano y se guardan en caché; puedes borrarlos en
+                <strong>Herramientas → Borrar caché de audios</strong>.
             </p>
 
             <h3>7. Clave API de Gemini (preparación para fotos)</h3>
@@ -1080,17 +1214,17 @@ function format_carton_sr_numbers(array $carton): string
         </div>
     </dialog>
 
-    <?php if ($selectedCarton !== null): ?>
+    <?php if (!empty($selectedCartones)): ?>
         <!-- Vista en grande a pantalla completa para que otras personas comprueben el cartón en el móvil -->
         <dialog id="big-card-dialog" class="app-dialog big-card-dialog" aria-labelledby="big-card-title">
             <div class="dialog-header">
-                <h2 id="big-card-title">Cartón <?= $selectedCarton['id'] ?> — Vista para comprobar</h2>
+                <h2 id="big-card-title">Vista del cartón para comprobar</h2>
                 <button type="button" id="btn-close-big" class="btn btn-secondary">Cerrar vista grande</button>
             </div>
             <div class="big-card-body">
                 <div id="big-card-status" class="big-card-status"></div>
                 <div id="big-card-img-wrap" class="big-card-img-wrap">
-                    <img id="big-card-img" class="big-card-img" alt="Cartón <?= $selectedCarton['id'] ?> ampliado con números marcados">
+                    <img id="big-card-img" class="big-card-img" alt="Cartón ampliado con números marcados">
                 </div>
                 <div id="big-card-numbers" class="big-card-numbers"></div>
             </div>

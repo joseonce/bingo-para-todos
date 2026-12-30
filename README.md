@@ -1,25 +1,30 @@
 # Bingo para todos
 
-Aplicación web accesible de **bingo de 90 bolas** desarrollada en **HTML, CSS, JavaScript y PHP**, diseñada para que personas ciegas y personas videntes puedan jugar juntas con total comodidad.
+Aplicación web accesible de **bingo de 90 y 80 bolas** desarrollada en **HTML, CSS, JavaScript y PHP**, diseñada para que personas ciegas y personas videntes puedan jugar juntas (o en solitario) con total comodidad.
 
 ## Características principales
 
-- **Catálogo de cartones con vista previa en SVG:** incluye los 12 cartones iniciales (3 filas × 9 columnas) y soporte para crear cartones aleatorios o manuales con numeración correlativa (`13`, `14`, `15`…).
-- **Gestión de cartones:** permite editar o eliminar cualquier cartón existente guardando los cambios en el servidor.
-- **Accesibilidad y lectores de pantalla:**
-  - Anuncios a través de una única región `aria-live="assertive"` sin repeticiones redundantes.
-  - Verbalización configurable antes de iniciar la partida (**Breve: «Sí» / «No»** por defecto o **Detallada**) y avisos sonoros generados con Web Audio API.
-  - Al marcar un número indica la fila más cercana a línea y los números restantes para bingo; al quedar **1 para línea** o **2 / 1 para bingo** anuncia directamente los números exactos.
-  - Botón **«¿Qué me falta?»** con detalle de la fila o filas empatadas más cercanas y desaparición automática del mensaje en pantalla tras 10 segundos.
-  - Contraste de colores conforme a **WCAG 2.1 AA**.
-- **Comprobación visual en móvil:**
-  - Cartón adaptado sin scroll horizontal.
-  - Vista **«Mostrar cartón en grande para comprobar»** a pantalla completa y exportación/copia al portapapeles como imagen PNG para que otros jugadores revisen fácilmente la Línea o el Bingo.
+- **Juega con 1 a 4 cartones a la vez:** selección rápida por desplegables o desde la galería desplegable con imágenes SVG (sincronizada con los desplegables y con lectura de los números por filas para lectores de pantalla).
+- **Modalidades de 90 y 80 bolas:**
+  - **90 bolas** (3 filas × 9 columnas, 15 números).
+  - **80 bolas estándar** (4 filas × 4 columnas, 16 números).
+  - **80 bolas 4×5** (4 filas × 5 columnas, 20 números).
+  - Filtro automático por tipo de cartón (guardado en `localStorage`), creación aleatoria (90 y 80 bolas), creación manual, edición y eliminación de cartones.
+- **Bombo automático con voz real y sonido de bombo girando:**
+  - 90 locuciones reales en `.m4a` + sonido real de bombo metálico girando (`bombo.mp3`, CC0) precargados en segundo plano en la **Cache Storage API** del navegador (con opción de borrado en Herramientas).
+  - Compatible con iPhone/iOS (Web Audio API) y altavoces Bluetooth (pulso tenue de despertar de 180 ms sin alargar la pausa).
+  - Botón unificado **Empezar a cantar / Pausar / Reanudar**, pausa configurable de **0,5 s a 10 s**, revisión de números cantados (ordenados, por orden de salida y tablero completo) y modo **Jugar solo** (marcado automático con pausa de confirmación al cantar Línea y parada automática al cantar Bingo).
+- **Accesibilidad y lectores de pantalla (WCAG 2.1 AA):**
+  - Entrada ágil de **2 cifras** (`01`–`90` / `01`–`80`) con comprobación automática.
+  - Locuciones breves (*«Sí» / «No»*) con `role="alert"` que interrumpen al lector sin duplicados, aviso de fila más cercana y números exactos al faltar 1 para línea o 2/1 para bingo, y **«¿Qué me falta?»** con ocultación a los 10 segundos.
+  - **Modo accesibilidad** desactivable para jugadores videntes (oculta campo de texto y locuciones manteniendo los sonidos).
+  - **Vista en grande** a pantalla completa y copia/descarga como imagen PNG para comprobar Línea o Bingo en el móvil.
+- **Preparado para importación por foto con Gemini:** ajuste local para guardar la clave API de Google Gemini en el navegador con enlace directo a Google AI Studio.
 
 ## Requisitos y despliegue
 
 - Servidor con **PHP 7.4+** (o PHP 8.x) con permisos de escritura en la carpeta de la aplicación para guardar cartones personalizados/editados (`cartones_data.json`).
-- Subir los archivos (`index.php`, `cartones.php`, `carton_img.php`, `app.js`, `styles.css`) a cualquier carpeta del servidor web.
+- Subir el contenido del repositorio (`index.php`, `cartones.php`, `carton_img.php`, `app.js`, `styles.css` y la carpeta `audios/`) a cualquier carpeta del servidor web.
 
 ## Autor
 

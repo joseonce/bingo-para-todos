@@ -5,6 +5,7 @@
     const CARDS_FILTER_STORAGE = 'bingo_cards_filter_v1';
     const btnToggleCards = document.getElementById('btn-toggle-cards');
     const cardsListPanel = document.getElementById('cards-list-panel');
+    const cardsListHeading = document.getElementById('cards-list-heading');
     const cardsTypeFilter = document.getElementById('cards-type-filter');
     const cardsFilterCount = document.getElementById('cards-filter-count');
     const cardsGridItems = Array.from(document.querySelectorAll('#cards-selector-grid > li'));
@@ -14,8 +15,7 @@
             return;
         }
         const validOptions = Array.from(cardsTypeFilter.options).map(function (o) { return o.value; });
-        const target = validOptions.indexOf(selectedType) !== -1 ? selectedType : 'todos';
-        cardsTypeFilter.value = target;
+        let target = validOptions.indexOf(selectedType) !== -1 ? selectedType : 'todos';
 
         let visibleCount = 0;
         cardsGridItems.forEach(function (li) {
@@ -26,6 +26,17 @@
                 visibleCount++;
             }
         });
+
+        // Garantizar que nunca quede la lista vacía por un filtro antiguo
+        if (visibleCount === 0 && target !== 'todos') {
+            target = 'todos';
+            cardsGridItems.forEach(function (li) {
+                li.hidden = false;
+                visibleCount++;
+            });
+        }
+
+        cardsTypeFilter.value = target;
 
         const msg = visibleCount === 1
             ? 'Mostrando 1 cartón.'
@@ -64,12 +75,167 @@
     if (btnToggleCards && cardsListPanel) {
         const originalCardsLabel = btnToggleCards.textContent.trim();
         btnToggleCards.addEventListener('click', function () {
-            const isOpen = !cardsListPanel.hidden;
-            cardsListPanel.hidden = isOpen;
-            btnToggleCards.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
-            btnToggleCards.textContent = isOpen
-                ? originalCardsLabel
-                : originalCardsLabel.replace(/^Ver/, 'Ocultar');
+            const isCurrentlyOpen = !cardsListPanel.hasAttribute('hidden');
+            if (isCurrentlyOpen) {
+                cardsListPanel.setAttribute('hidden', '');
+                cardsListPanel.hidden = true;
+                btnToggleCards.setAttribute('aria-expanded', 'false');
+                btnToggleCards.textContent = originalCardsLabel;
+                announce('Lista de cartones oculta.');
+            } else {
+                cardsListPanel.removeAttribute('hidden');
+                cardsListPanel.hidden = false;
+                btnToggleCards.setAttribute('aria-expanded', 'true');
+                btnToggleCards.textContent = originalCardsLabel.replace(/^Ver/, 'Ocultar');
+                const visibleNow = cardsGridItems.filter(function (li) { return !li.hidden; }).length;
+                announce('Lista de cartones desplegada. ' + visibleNow + ' cartones disponibles.');
+            }
+        });
+    }
+
+    // Selección múltiple de hasta 4 cartones en la lista de cartones (sincronizada con los 4 desplegables)
+    const multiChecks = Array.from(document.querySelectorAll('.multi-card-check'));
+    const multiPickBar = document.getElementById('multi-pick-bar');
+    const multiPickStatus = document.getElementById('multi-pick-status');
+    const btnPlayPicked = document.getElementById('btn-play-picked');
+    const btnClearPicked = document.getElementById('btn-clear-picked');
+    const slotSelects = [
+        document.getElementById('selector-carton-1'),
+        document.getElementById('selector-carton-2'),
+        document.getElementById('selector-carton-3'),
+        document.getElementById('selector-carton-4')
+    ];
+
+    function syncSlotSelectsFromChecks(checkedIds) {
+        if (!slotSelects[0]) {
+            return;
+        }
+        if (checkedIds.length === 0) {
+            for (let i = 1; i < slotSelects.length; i++) {
+                if (slotSelects[i]) {
+                    slotSelects[i].value = '';
+                }
+            }
+            return;
+        }
+        for (let i = 0; i < slotSelects.length; i++) {
+            const sel = slotSelects[i];
+            if (!sel) {
+                continue;
+            }
+            if (i < checkedIds.length) {
+                sel.value = checkedIds[i];
+            } else if (i > 0) {
+                sel.value = '';
+            }
+        }
+    }
+
+    function updateMultiPickUI() {
+        const checked = multiChecks.filter(function (c) { return c.checked; });
+        const count = checked.length;
+        const checkedIds = checked.map(function (c) { return c.value; });
+        const reachedMax = count >= 4;
+
+        // Si ya hay 4 seleccionados, ocultar «Añadir cartón X a partida múltiple» en los demás cartones
+        multiChecks.forEach(function (chk) {
+            const label = chk.closest('.card-pick-label');
+            if (!label) {
+                return;
+            }
+            const shouldHide = reachedMax && !chk.checked;
+            label.hidden = shouldHide;
+            if (shouldHide) {
+                label.setAttribute('hidden', '');
+            } else {
+                label.removeAttribute('hidden');
+            }
+        });
+
+        // Sincronizar los 4 desplegables de arriba con los cartones marcados en la lista
+        syncSlotSelectsFromChecks(checkedIds);
+
+        if (!multiPickBar || !multiPickStatus) {
+            return;
+        }
+        if (count === 0) {
+            multiPickBar.hidden = true;
+            multiPickBar.setAttribute('hidden', '');
+        } else {
+            multiPickBar.hidden = false;
+            multiPickBar.removeAttribute('hidden');
+            const idsTxt = checkedIds.join(', ');
+            multiPickStatus.textContent = count === 1
+                ? '1 cartón seleccionado (' + idsTxt + '). Máximo 4.'
+                : count + ' cartones seleccionados (' + idsTxt + '). Máximo 4.';
+            if (btnPlayPicked) {
+                btnPlayPicked.textContent = count === 1
+                    ? 'Jugar con el cartón seleccionado'
+                    : 'Jugar con los ' + count + ' cartones seleccionados';
+            }
+        }
+    }
+
+    if (multiChecks.length > 0) {
+        multiChecks.forEach(function (chk) {
+            chk.addEventListener('change', function () {
+                const checked = multiChecks.filter(function (c) { return c.checked; });
+                if (checked.length > 4) {
+                    chk.checked = false;
+                    announce('Solo puedes seleccionar hasta 4 cartones a la vez.');
+                    return;
+                }
+                updateMultiPickUI();
+                const countNow = multiChecks.filter(function (c) { return c.checked; }).length;
+                announce(
+                    chk.checked
+                        ? 'Cartón ' + chk.value + ' añadido. ' + countNow + ' de 4 seleccionados.'
+                        : 'Cartón ' + chk.value + ' quitado. ' + countNow + ' seleccionados.'
+                );
+            });
+        });
+
+        if (btnPlayPicked) {
+            btnPlayPicked.addEventListener('click', function () {
+                const ids = multiChecks
+                    .filter(function (c) { return c.checked; })
+                    .map(function (c) { return c.value; })
+                    .slice(0, 4);
+                if (ids.length === 0) {
+                    return;
+                }
+                window.location.href = 'index.php?cartones=' + encodeURIComponent(ids.join(','));
+            });
+        }
+
+        if (btnClearPicked) {
+            btnClearPicked.addEventListener('click', function () {
+                multiChecks.forEach(function (c) { c.checked = false; });
+                updateMultiPickUI();
+                announce('Selección de cartones borrada.');
+            });
+        }
+    }
+
+    // Botón desplegable «Abrir bombo / Ocultar bombo» en la pantalla principal (bloque separado)
+    const btnToggleBombo = document.getElementById('btn-toggle-bombo');
+    const bomboHomePanel = document.getElementById('bombo-home-panel');
+    if (btnToggleBombo && bomboHomePanel) {
+        btnToggleBombo.addEventListener('click', function () {
+            const isCurrentlyOpen = !bomboHomePanel.hasAttribute('hidden');
+            if (isCurrentlyOpen) {
+                bomboHomePanel.setAttribute('hidden', '');
+                bomboHomePanel.hidden = true;
+                btnToggleBombo.setAttribute('aria-expanded', 'false');
+                btnToggleBombo.textContent = 'Abrir bombo';
+                announce('Panel del bombo oculto.');
+            } else {
+                bomboHomePanel.removeAttribute('hidden');
+                bomboHomePanel.hidden = false;
+                btnToggleBombo.setAttribute('aria-expanded', 'true');
+                btnToggleBombo.textContent = 'Ocultar bombo';
+                announce('Panel del bombo desplegado.');
+            }
         });
     }
 
@@ -477,10 +643,12 @@
     // =========================================================================
     const AUDIO_CACHE_NAME = 'bingo-audios-v1';
     const TOTAL_AUDIO_FILES = 90;
+    const BOMBO_SPIN_URL = 'audios/bombo.mp3';
     const audioCacheStatusEl = document.getElementById('audio-cache-status');
     const btnClearAudioCache = document.getElementById('btn-clear-audio-cache');
     const audioObjectUrls = new Map();
     const decodedAudioBuffers = new Map();
+    let decodedBomboSpinBuffer = null;
     let bomboAudioCtx = null;
     let audioPreloadAborted = false;
 
@@ -493,6 +661,145 @@
             bomboAudioCtx = new AudioContextClass();
         }
         return bomboAudioCtx;
+    }
+
+    // Pulso muy tenue (~180 ms) para despertar altavoces Bluetooth antes de cantar un número
+    const BT_WAKE_MS = 180;
+
+    function playBluetoothWakePulse(ctx, durationMs) {
+        if (!ctx) {
+            return;
+        }
+        try {
+            if (ctx.state === 'suspended') {
+                ctx.resume();
+            }
+            const durSec = (durationMs || BT_WAKE_MS) / 1000;
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(260, now);
+
+            // Volumen muy tenue (suficiente para despertar el altavoz Bluetooth sin molestar) con fade suave
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(0.014, now + 0.015);
+            gain.gain.setValueAtTime(0.014, Math.max(now + 0.02, now + durSec - 0.015));
+            gain.gain.linearRampToValueAtTime(0.0001, now + durSec);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + durSec + 0.01);
+        } catch (err) {
+            // Ignorar si no se puede reproducir
+        }
+    }
+
+    async function getCachedUrlArrayBuffer(url) {
+        if ('caches' in window) {
+            try {
+                const cache = await window.caches.open(AUDIO_CACHE_NAME);
+                let resp = await cache.match(url);
+                if (!resp) {
+                    const fetched = await window.fetch(url);
+                    if (fetched && fetched.ok) {
+                        await cache.put(url, fetched.clone());
+                        resp = fetched;
+                    }
+                }
+                if (resp) {
+                    return await resp.arrayBuffer();
+                }
+            } catch (err) {
+                // Fallback a fetch directo
+            }
+        }
+        const direct = await window.fetch(url);
+        if (!direct.ok) {
+            throw new Error('HTTP ' + direct.status);
+        }
+        return await direct.arrayBuffer();
+    }
+
+    // Sintetiza un bombo girando de respaldo (~1,75 s) si no se pudiera cargar audios/bombo.mp3
+    function playSynthBomboSpin(ctx, durationMs) {
+        return new Promise(function (resolve) {
+            if (!ctx) {
+                resolve();
+                return;
+            }
+            try {
+                if (ctx.state === 'suspended') {
+                    ctx.resume();
+                }
+                const durSec = (durationMs || 1750) / 1000;
+                const now = ctx.currentTime;
+
+                // 1) Ruido filtrado suave simulando el roce metálico de la jaula girando
+                const sampleRate = ctx.sampleRate || 44100;
+                const noiseLen = Math.floor(sampleRate * durSec);
+                const noiseBuf = ctx.createBuffer(1, noiseLen, sampleRate);
+                const data = noiseBuf.getChannelData(0);
+                for (let i = 0; i < noiseLen; i++) {
+                    data[i] = (Math.random() * 2 - 1);
+                }
+
+                const noiseSrc = ctx.createBufferSource();
+                noiseSrc.buffer = noiseBuf;
+
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1100, now);
+                filter.Q.setValueAtTime(2.2, now);
+
+                const noiseGain = ctx.createGain();
+                noiseGain.gain.setValueAtTime(0.0001, now);
+                noiseGain.gain.linearRampToValueAtTime(0.055, now + 0.18);
+                noiseGain.gain.setValueAtTime(0.05, now + durSec * 0.65);
+                noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+
+                noiseSrc.connect(filter);
+                filter.connect(noiseGain);
+                noiseGain.connect(ctx.destination);
+                noiseSrc.start(now);
+                noiseSrc.stop(now + durSec + 0.02);
+
+                // 2) Choques de bolas rodando (de más rápido a más lento)
+                const clackOffsets = [
+                    0.06, 0.14, 0.21, 0.29, 0.36, 0.45, 0.53, 0.62,
+                    0.72, 0.83, 0.95, 1.08, 1.22, 1.37, 1.54
+                ];
+                clackOffsets.forEach(function (offset, idx) {
+                    if (offset >= durSec - 0.1) {
+                        return;
+                    }
+                    const t = now + offset;
+                    const osc = ctx.createOscillator();
+                    const g = ctx.createGain();
+                    const isLast = (idx === clackOffsets.length - 1);
+                    const baseFreq = isLast ? 620 : (780 + Math.random() * 950);
+
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(baseFreq, t);
+                    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.58, t + (isLast ? 0.07 : 0.04));
+
+                    const vol = isLast ? 0.24 : (0.11 + Math.random() * 0.09);
+                    g.gain.setValueAtTime(0.0001, t);
+                    g.gain.linearRampToValueAtTime(vol, t + 0.005);
+                    g.gain.exponentialRampToValueAtTime(0.0001, t + (isLast ? 0.085 : 0.045));
+
+                    osc.connect(g);
+                    g.connect(ctx.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.1);
+                });
+
+                window.setTimeout(resolve, Math.round(durSec * 1000));
+            } catch (err) {
+                resolve();
+            }
+        });
     }
 
     // Desbloquea el AudioContext dentro del gesto de clic del usuario (imprescindible en iOS/iPhone)
@@ -559,6 +866,16 @@
         }
         try {
             const cache = await window.caches.open(AUDIO_CACHE_NAME);
+            // Precargar también el sonido real del bombo girando
+            const spinCached = await cache.match(BOMBO_SPIN_URL);
+            if (!spinCached && !audioPreloadAborted) {
+                try {
+                    const spinResp = await window.fetch(BOMBO_SPIN_URL);
+                    if (spinResp && spinResp.ok && !audioPreloadAborted) {
+                        await cache.put(BOMBO_SPIN_URL, spinResp.clone());
+                    }
+                } catch (err) { /* ignorar */ }
+            }
             const missing = [];
             let cachedCount = 0;
 
@@ -649,6 +966,7 @@
             });
             audioObjectUrls.clear();
             decodedAudioBuffers.clear();
+            decodedBomboSpinBuffer = null;
 
             if ('caches' in window) {
                 try {
@@ -681,13 +999,14 @@
     const bomboApp = document.getElementById('bombo-app');
     const bingoAppRoot = document.getElementById('bingo-app');
     let stopBomboExternal = null;
+    let onBomboAutoMarkNumber = null;
 
     if (bomboApp) {
         const BOMBO_SPEED_KEY = 'bingo_bombo_speed_v1';
+        const BOMBO_MAX_KEY = 'bingo_bombo_max_v1';
         const bomboMaxSelect = document.getElementById('bombo-max-balls');
         const bomboSpeedSelect = document.getElementById('bombo-speed');
         const btnBomboStart = document.getElementById('btn-bombo-start');
-        const btnBomboPause = document.getElementById('btn-bombo-pause');
         const btnBomboStop = document.getElementById('btn-bombo-stop');
         const btnBomboToggleCalled = document.getElementById('btn-bombo-toggle-called');
         const bomboCurrentBall = document.getElementById('bombo-current-ball');
@@ -698,19 +1017,95 @@
         const bomboRecentList = document.getElementById('bombo-recent-list');
         const bomboBoard = document.getElementById('bombo-board');
         const bomboLinkHome = document.getElementById('link-home');
+        const bomboAutoMarkCheckbox = document.getElementById('bombo-auto-mark');
+
+        function getSavedBomboSpeed() {
+            if (bomboSpeedSelect) {
+                const v = Number(bomboSpeedSelect.value);
+                if (v > 0) {
+                    return v;
+                }
+            }
+            try {
+                const stored = Number(window.localStorage.getItem(BOMBO_SPEED_KEY));
+                if (stored > 0) {
+                    return stored;
+                }
+            } catch (err) { /* ignorar */ }
+            return 4;
+        }
+
+        function getSavedBomboMax() {
+            try {
+                const stored = Number(window.localStorage.getItem(BOMBO_MAX_KEY));
+                if (stored === 80 || stored === 90) {
+                    return stored;
+                }
+            } catch (err) { /* ignorar */ }
+            return 90;
+        }
 
         const fixedMaxAttr = Number(bomboApp.dataset.bomboFixedMax || 0);
-        let bomboMax = fixedMaxAttr > 0 ? fixedMaxAttr : 90;
+        let bomboMax = fixedMaxAttr > 0 ? fixedMaxAttr : getSavedBomboMax();
         let bomboPool = [];
         let bomboCalled = [];
         let bomboRunning = false;
         let bomboPaused = false;
         let bomboTimer = null;
+        let bomboWakeTimer = null;
         let currentSourceNode = null;
         let sharedFallbackAudio = null;
         let runSessionId = 0;
 
-        // Restaurar velocidad guardada
+        function clearBomboTimers() {
+            if (bomboTimer) {
+                window.clearTimeout(bomboTimer);
+                bomboTimer = null;
+            }
+            if (bomboWakeTimer) {
+                window.clearTimeout(bomboWakeTimer);
+                bomboWakeTimer = null;
+            }
+        }
+
+        // Programa el siguiente número respetando exactamente delaySec:
+        // dispara el pulso tenue BT_WAKE_MS antes para despertar el altavoz Bluetooth sin alargar la pausa.
+        function scheduleNextBomboBall(sessionId, delaySec) {
+            clearBomboTimers();
+            const totalMs = Math.max(0, Math.round((delaySec || 4) * 1000));
+            const wakeAtMs = Math.max(0, totalMs - BT_WAKE_MS);
+
+            bomboWakeTimer = window.setTimeout(function () {
+                bomboWakeTimer = null;
+                if (sessionId !== runSessionId || !bomboRunning) {
+                    return;
+                }
+                playBluetoothWakePulse(getBomboAudioContext(), BT_WAKE_MS);
+            }, wakeAtMs);
+
+            bomboTimer = window.setTimeout(function () {
+                bomboTimer = null;
+                drawNextBomboBall(sessionId);
+            }, totalMs);
+        }
+
+        // Restaurar tipo de bombo guardado en configuración
+        if (bomboMaxSelect) {
+            bomboMaxSelect.value = String(bomboMax);
+            bomboMaxSelect.addEventListener('change', function () {
+                const chosen = Number(bomboMaxSelect.value) === 80 ? 80 : 90;
+                try {
+                    window.localStorage.setItem(BOMBO_MAX_KEY, String(chosen));
+                } catch (err) { /* ignorar */ }
+                if (fixedMaxAttr <= 0 && !bomboRunning && !bomboPaused && bomboCalled.length === 0) {
+                    bomboMax = chosen;
+                    updateBomboUI();
+                }
+                announce('Tipo de bombo ajustado a ' + chosen + ' bolas.');
+            });
+        }
+
+        // Restaurar velocidad guardada en configuración
         if (bomboSpeedSelect) {
             try {
                 const savedSpeed = window.localStorage.getItem(BOMBO_SPEED_KEY);
@@ -758,10 +1153,7 @@
         stopBomboExternal = function () {
             bomboRunning = false;
             runSessionId++;
-            if (bomboTimer) {
-                window.clearTimeout(bomboTimer);
-                bomboTimer = null;
-            }
+            clearBomboTimers();
             stopCurrentAudio();
         };
 
@@ -802,11 +1194,18 @@
             }
 
             if (btnBomboStart) {
-                btnBomboStart.disabled = bomboRunning || (calledCount >= bomboMax && calledCount > 0);
-                btnBomboStart.textContent = bomboPaused ? 'Reanudar' : 'Empezar a cantar';
-            }
-            if (btnBomboPause) {
-                btnBomboPause.disabled = !bomboRunning;
+                const finished = (calledCount >= bomboMax && calledCount > 0);
+                btnBomboStart.disabled = finished;
+                if (bomboRunning) {
+                    btnBomboStart.textContent = 'Pausar';
+                    btnBomboStart.className = 'btn btn-secondary';
+                } else if (bomboPaused) {
+                    btnBomboStart.textContent = 'Reanudar';
+                    btnBomboStart.className = 'btn btn-primary';
+                } else {
+                    btnBomboStart.textContent = 'Empezar a cantar';
+                    btnBomboStart.className = 'btn btn-primary';
+                }
             }
             if (btnBomboStop) {
                 btnBomboStop.disabled = (!bomboRunning && !bomboPaused && calledCount === 0);
@@ -837,6 +1236,83 @@
             }
 
             renderBomboBoard();
+        }
+
+        // Reproduce la grabación real del bombo girando (audios/bombo.mp3, CC0) con fade suave
+        function playRealBomboSpin(sessionId) {
+            return new Promise(async function (resolve) {
+                if (sessionId !== runSessionId || !bomboRunning) {
+                    resolve();
+                    return;
+                }
+                const ctx = getBomboAudioContext();
+                if (!ctx) {
+                    resolve();
+                    return;
+                }
+                try {
+                    if (ctx.state === 'suspended') {
+                        await ctx.resume();
+                    }
+                    if (!decodedBomboSpinBuffer) {
+                        const arrayBuf = await getCachedUrlArrayBuffer(BOMBO_SPIN_URL);
+                        if (sessionId !== runSessionId || !bomboRunning) {
+                            resolve();
+                            return;
+                        }
+                        decodedBomboSpinBuffer = await new Promise(function (resDecode, rejDecode) {
+                            const p = ctx.decodeAudioData(arrayBuf.slice(0), resDecode, rejDecode);
+                            if (p && typeof p.then === 'function') {
+                                p.then(resDecode, rejDecode);
+                            }
+                        });
+                    }
+                    if (sessionId !== runSessionId || !bomboRunning) {
+                        resolve();
+                        return;
+                    }
+
+                    stopCurrentAudio();
+                    const totalDur = decodedBomboSpinBuffer.duration || 0;
+                    // Tramo con giro frenando + caída real de la bola (~3,5 s)
+                    const offsetSec = totalDur > 6.5 ? 3.7 : 0;
+                    const playDurSec = Math.min(3.5, Math.max(0.5, totalDur - offsetSec));
+
+                    const source = ctx.createBufferSource();
+                    source.buffer = decodedBomboSpinBuffer;
+
+                    const gain = ctx.createGain();
+                    const now = ctx.currentTime;
+                    gain.gain.setValueAtTime(0.0001, now);
+                    gain.gain.linearRampToValueAtTime(0.9, now + 0.12);
+                    gain.gain.setValueAtTime(0.9, Math.max(now + 0.15, now + playDurSec - 0.18));
+                    gain.gain.linearRampToValueAtTime(0.0001, now + playDurSec);
+
+                    source.connect(gain);
+                    gain.connect(ctx.destination);
+                    currentSourceNode = source;
+
+                    let done = false;
+                    function finishSpin() {
+                        if (done) {
+                            return;
+                        }
+                        done = true;
+                        window.clearTimeout(safetyTimer);
+                        if (currentSourceNode === source) {
+                            currentSourceNode = null;
+                        }
+                        resolve();
+                    }
+
+                    const safetyTimer = window.setTimeout(finishSpin, Math.ceil(playDurSec * 1000) + 500);
+                    source.onended = finishSpin;
+                    source.start(0, offsetSec, playDurSec);
+                } catch (err) {
+                    // Respaldo al sonido sintetizado si no se pudo cargar el MP3
+                    playSynthBomboSpin(ctx, 1750).then(resolve);
+                }
+            });
         }
 
         // Reproducción mediante Web Audio API (desbloqueada en el clic -> nunca se corta en iPhone/iOS)
@@ -963,6 +1439,51 @@
             if (sessionId !== runSessionId || !bomboRunning) {
                 return;
             }
+
+            // Modo «Jugar solo»: marcar automáticamente el número cantado en los cartones en juego
+            if (bomboAutoMarkCheckbox && bomboAutoMarkCheckbox.checked && typeof onBomboAutoMarkNumber === 'function') {
+                const outcome = onBomboAutoMarkNumber(nextNum);
+                if (outcome && outcome.status === 'bingo') {
+                    bomboRunning = false;
+                    bomboPaused = false;
+                    runSessionId++;
+                    clearBomboTimers();
+                    updateBomboUI();
+                    return;
+                }
+                if (outcome && outcome.status === 'linea') {
+                    // Pausar momentáneamente y preguntar al usuario si desea continuar o quedarse en pausa para comprobar
+                    bomboRunning = false;
+                    bomboPaused = true;
+                    updateBomboUI();
+                    const lineDesc = outcome.detail ? (' (' + outcome.detail + ')') : '';
+                    window.setTimeout(function () {
+                        if (sessionId !== runSessionId) {
+                            return;
+                        }
+                        const keepGoing = window.confirm(
+                            '¡Línea!' + lineDesc + '\n\n¿Deseas continuar cantando números hasta Bingo?\nAceptar: continuar · Cancelar: permanecer en pausa para comprobar.'
+                        );
+                        if (sessionId !== runSessionId) {
+                            return;
+                        }
+                        if (keepGoing) {
+                            bomboRunning = true;
+                            bomboPaused = false;
+                            updateBomboUI();
+                            scheduleNextBomboBall(sessionId, getSavedBomboSpeed());
+                        } else {
+                            bomboRunning = false;
+                            bomboPaused = true;
+                            runSessionId++;
+                            updateBomboUI();
+                            announce('Bombo en pausa para comprobar la línea.');
+                        }
+                    }, 900);
+                    return;
+                }
+            }
+
             if (bomboPool.length === 0) {
                 bomboRunning = false;
                 bomboPaused = false;
@@ -971,32 +1492,34 @@
                 return;
             }
 
-            const delaySec = bomboSpeedSelect ? Number(bomboSpeedSelect.value) || 4 : 4;
-            bomboTimer = window.setTimeout(function () {
-                drawNextBomboBall(sessionId);
-            }, delaySec * 1000);
-        }
-
-        if (bomboMaxSelect) {
-            bomboMaxSelect.addEventListener('change', function () {
-                bomboMax = Number(bomboMaxSelect.value) === 80 ? 80 : 90;
-                updateBomboUI();
-            });
+            scheduleNextBomboBall(sessionId, getSavedBomboSpeed());
         }
 
         if (btnBomboStart) {
             btnBomboStart.addEventListener('click', function () {
+                // Si está cantando, el mismo botón actúa como «Pausar»
                 if (bomboRunning) {
+                    bomboRunning = false;
+                    bomboPaused = true;
+                    runSessionId++;
+                    clearBomboTimers();
+                    stopCurrentAudio();
+                    updateBomboUI();
+                    announce('Bombo en pausa.');
                     return;
                 }
+
                 // Desbloquear audio inmediatamente en el gesto del usuario (clave en iPhone/iPad)
                 unlockBomboAudioContext();
 
-                if (!bomboPaused && bomboCalled.length === 0) {
+                const isNewGame = (!bomboPaused && bomboCalled.length === 0);
+                if (isNewGame) {
                     if (fixedMaxAttr > 0) {
                         bomboMax = fixedMaxAttr;
+                    } else if (bomboMaxSelect) {
+                        bomboMax = Number(bomboMaxSelect.value) === 80 ? 80 : 90;
                     } else {
-                        bomboMax = bomboMaxSelect && Number(bomboMaxSelect.value) === 80 ? 80 : 90;
+                        bomboMax = getSavedBomboMax();
                     }
                     bomboPool = [];
                     for (let n = 1; n <= bomboMax; n++) {
@@ -1009,25 +1532,26 @@
                 runSessionId++;
                 const currentSession = runSessionId;
                 updateBomboUI();
-                drawNextBomboBall(currentSession);
-            });
-        }
 
-        if (btnBomboPause) {
-            btnBomboPause.addEventListener('click', function () {
-                if (!bomboRunning) {
-                    return;
+                if (isNewGame) {
+                    // Al iniciar partida, hacer sonar el bombo real girando y sacando la primera bola
+                    if (bomboStateText) {
+                        bomboStateText.textContent = 'Girando el bombo…';
+                    }
+                    playRealBomboSpin(currentSession).then(function () {
+                        if (currentSession !== runSessionId || !bomboRunning) {
+                            return;
+                        }
+                        drawNextBomboBall(currentSession);
+                    });
+                } else {
+                    // Al reanudar tras pausa, despertar altavoz Bluetooth (180 ms) y continuar
+                    playBluetoothWakePulse(getBomboAudioContext(), BT_WAKE_MS);
+                    bomboTimer = window.setTimeout(function () {
+                        bomboTimer = null;
+                        drawNextBomboBall(currentSession);
+                    }, BT_WAKE_MS);
                 }
-                bomboRunning = false;
-                bomboPaused = true;
-                runSessionId++;
-                if (bomboTimer) {
-                    window.clearTimeout(bomboTimer);
-                    bomboTimer = null;
-                }
-                stopCurrentAudio();
-                updateBomboUI();
-                announce('Bombo en pausa.');
             });
         }
 
@@ -1042,10 +1566,7 @@
                 bomboRunning = false;
                 bomboPaused = false;
                 runSessionId++;
-                if (bomboTimer) {
-                    window.clearTimeout(bomboTimer);
-                    bomboTimer = null;
-                }
+                clearBomboTimers();
                 stopCurrentAudio();
                 bomboPool = [];
                 bomboCalled = [];
@@ -1087,28 +1608,17 @@
         return;
     }
 
-    const cartonId = Number(root.dataset.cartonId);
-    const cartonBadge = root.dataset.cartonBadge || '';
-    const cartonTema = root.dataset.cartonTema || 'azul-rojo';
-    const cardTipo = root.dataset.tipo || '90';
     const maxBola = Number(root.dataset.maxBola) || 90;
-    const numRows = Number(root.dataset.rows) || 3;
-    const numCols = Number(root.dataset.cols) || 9;
-    let colHeaders = [];
-    try {
-        colHeaders = JSON.parse(root.dataset.colHeaders || '[]');
-    } catch (err) {
-        colHeaders = [];
-    }
-
-    const STORAGE_KEY = 'bingo_accesible_carton_' + cartonId;
+    const cartonIdsRaw = (root.dataset.cartonIds || '').split(',').filter(Boolean);
+    const STORAGE_KEY = 'bingo_partida_cartones_' + (cartonIdsRaw.join('_') || 'single');
 
     const gameControlsTop = document.getElementById('game-controls-top');
     const form = document.getElementById('call-form');
     const input = document.getElementById('numero-cantado');
     const statusBanner = document.getElementById('status-banner');
     const prizeBanner = document.getElementById('prize-banner');
-    const cardWrapper = document.getElementById('card-wrapper');
+    const prizeVerifyWrap = document.getElementById('prize-verify-wrap');
+    const btnShowBigPrize = document.getElementById('btn-show-big-prize');
 
     const countMarkedEl = document.getElementById('stat-marked');
     const countRemainingEl = document.getElementById('stat-remaining');
@@ -1119,44 +1629,80 @@
     const linkHome = document.getElementById('link-home');
     const btnUndo = document.getElementById('btn-undo');
     const btnReadMissing = document.getElementById('btn-read-missing');
-    const btnCopyImage = document.getElementById('btn-copy-image');
-    const btnDownloadImage = document.getElementById('btn-download-image');
-    const btnShowBig = document.getElementById('btn-show-big');
-    const btnShowBigPrize = document.getElementById('btn-show-big-prize');
-    const prizeVerifyWrap = document.getElementById('prize-verify-wrap');
+
     const bigCardDialog = document.getElementById('big-card-dialog');
+    const bigCardTitle = document.getElementById('big-card-title');
     const btnCloseBig = document.getElementById('btn-close-big');
     const bigCardStatus = document.getElementById('big-card-status');
     const bigCardImg = document.getElementById('big-card-img');
     const bigCardNumbers = document.getElementById('big-card-numbers');
     let lastBigTrigger = null;
 
-    const cellButtons = Array.from(document.querySelectorAll('.cell-btn'));
-    const cellMap = new Map();
-    const rowCells = Array.from({ length: numRows }, function () { return []; });
-    const gridMatrix = Array.from({ length: numRows }, function () {
-        return Array(numCols).fill(null);
+    // Construir estructura de cada cartón en juego (1 a 4)
+    const cardWrappers = Array.from(document.querySelectorAll('.card-wrapper[data-play-card-index]'));
+    const cards = cardWrappers.map(function (wrapper, idx) {
+        const id = Number(wrapper.dataset.cartonId);
+        const badge = wrapper.dataset.cartonBadge || '';
+        const tema = wrapper.dataset.cartonTema || 'azul-rojo';
+        const tipo = wrapper.dataset.tipo || '90';
+        const numRows = Number(wrapper.dataset.rows) || 3;
+        const numCols = Number(wrapper.dataset.cols) || 9;
+        let colHeaders = [];
+        try {
+            colHeaders = JSON.parse(wrapper.dataset.colHeaders || '[]');
+        } catch (err) {
+            colHeaders = [];
+        }
+
+        const cellButtons = Array.from(wrapper.querySelectorAll('.cell-btn'));
+        const cellMap = new Map();
+        const rowCells = Array.from({ length: numRows }, function () { return []; });
+        const gridMatrix = Array.from({ length: numRows }, function () {
+            return Array(numCols).fill(null);
+        });
+
+        cellButtons.forEach(function (btn) {
+            const num = Number(btn.dataset.num);
+            const row = Number(btn.dataset.row);
+            const col = Number(btn.dataset.col);
+            cellMap.set(num, btn);
+            if (rowCells[row]) {
+                rowCells[row].push(num);
+            }
+            if (gridMatrix[row]) {
+                gridMatrix[row][col] = num;
+            }
+        });
+
+        return {
+            index: idx,
+            id: id,
+            badge: badge,
+            tema: tema,
+            tipo: tipo,
+            numRows: numRows,
+            numCols: numCols,
+            colHeaders: colHeaders,
+            wrapper: wrapper,
+            cellButtons: cellButtons,
+            cellMap: cellMap,
+            rowCells: rowCells,
+            gridMatrix: gridMatrix,
+            marked: new Set()
+        };
     });
 
-    cellButtons.forEach(function (btn) {
-        const num = Number(btn.dataset.num);
-        const row = Number(btn.dataset.row);
-        const col = Number(btn.dataset.col);
-        cellMap.set(num, btn);
-        if (rowCells[row]) {
-            rowCells[row].push(num);
-        }
-        if (gridMatrix[row]) {
-            gridMatrix[row][col] = num;
-        }
-    });
+    if (cards.length === 0) {
+        return;
+    }
 
-    // Estado de la partida
-    let markedNumbers = new Set();
-    let calledHistory = []; // Lista de objetos { num: number, hit: boolean }
-    let lineClaimed = false; // Solo se puede cantar línea una vez
-    let firstLineRow = null; // Índice (0, 1 o 2) de la fila con la que se hizo línea
-    let bingoAnnounced = false;
+    const isMulti = cards.length > 1;
+    let calledHistory = []; // { num: number, hit: boolean }
+    let lineClaimed = false;
+    let firstLineCardIndex = null;
+    let firstLineRow = null;
+    let bingoAnnouncedCards = new Set(); // índices de cartones que ya cantaron bingo
+    let lastWinnerCardIndex = 0;
     let statusHideTimer = null;
 
     function setStatusBanner(message, variant, autoHideMs) {
@@ -1183,11 +1729,13 @@
     function saveState() {
         try {
             const payload = {
-                marked: Array.from(markedNumbers),
+                markedByCard: cards.map(function (c) { return Array.from(c.marked); }),
                 history: calledHistory,
                 lineClaimed: lineClaimed,
+                firstLineCardIndex: firstLineCardIndex,
                 firstLineRow: firstLineRow,
-                bingoAnnounced: bingoAnnounced
+                bingoAnnouncedCards: Array.from(bingoAnnouncedCards),
+                lastWinnerCardIndex: lastWinnerCardIndex
             };
             window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
         } catch (err) {
@@ -1202,10 +1750,15 @@
                 return;
             }
             const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed.marked)) {
-                parsed.marked.forEach(function (n) {
-                    if (cellMap.has(Number(n))) {
-                        markedNumbers.add(Number(n));
+            if (Array.isArray(parsed.markedByCard)) {
+                parsed.markedByCard.forEach(function (arr, idx) {
+                    if (cards[idx] && Array.isArray(arr)) {
+                        arr.forEach(function (n) {
+                            const num = Number(n);
+                            if (cards[idx].cellMap.has(num)) {
+                                cards[idx].marked.add(num);
+                            }
+                        });
                     }
                 });
             }
@@ -1213,85 +1766,88 @@
                 calledHistory = parsed.history;
             }
             lineClaimed = Boolean(parsed.lineClaimed);
+            firstLineCardIndex = typeof parsed.firstLineCardIndex === 'number' ? parsed.firstLineCardIndex : null;
             firstLineRow = typeof parsed.firstLineRow === 'number' ? parsed.firstLineRow : null;
-            bingoAnnounced = Boolean(parsed.bingoAnnounced);
-
-            // Compatibilidad con estados guardados anteriormente
-            if (!lineClaimed && Array.isArray(parsed.announcedLines) && parsed.announcedLines.length > 0) {
-                lineClaimed = true;
-                firstLineRow = Number(parsed.announcedLines[0]);
+            if (Array.isArray(parsed.bingoAnnouncedCards)) {
+                parsed.bingoAnnouncedCards.forEach(function (idx) {
+                    if (cards[Number(idx)]) {
+                        bingoAnnouncedCards.add(Number(idx));
+                    }
+                });
+            }
+            if (typeof parsed.lastWinnerCardIndex === 'number' && cards[parsed.lastWinnerCardIndex]) {
+                lastWinnerCardIndex = parsed.lastWinnerCardIndex;
             }
         } catch (err) {
             // Ignorar datos corruptos
         }
     }
 
-    function getCompletedRows() {
+    function getCardCompletedRows(card) {
         const completed = [];
-        rowCells.forEach(function (nums, rowIndex) {
-            const allMarked = nums.length > 0 && nums.every(function (n) {
-                return markedNumbers.has(n);
-            });
-            if (allMarked) {
+        card.rowCells.forEach(function (nums, rowIndex) {
+            if (nums.length > 0 && nums.every(function (n) { return card.marked.has(n); })) {
                 completed.push(rowIndex);
             }
         });
         return completed;
     }
 
-    function getBestLineInfo() {
-        if (lineClaimed) {
-            return { missing: 0, rows: [] };
-        }
-        let minMissing = Infinity;
-        let bestRows = [];
-        rowCells.forEach(function (nums, rowIdx) {
-            if (nums.length === 0) {
-                return;
-            }
-            let missing = 0;
-            nums.forEach(function (n) {
-                if (!markedNumbers.has(n)) {
-                    missing++;
-                }
-            });
-            if (missing < minMissing) {
-                minMissing = missing;
-                bestRows = [rowIdx];
-            } else if (missing === minMissing) {
-                bestRows.push(rowIdx);
-            }
-        });
-        if (!Number.isFinite(minMissing)) {
-            minMissing = 0;
-        }
-        return { missing: minMissing, rows: bestRows };
-    }
-
-    function formatBestRowsLabel(rows) {
-        if (rows.length === 1) {
-            return 'fila ' + (rows[0] + 1);
-        }
-        if (rows.length > 1 && rows.length < numRows) {
-            const labels = rows.map(function (r) { return String(r + 1); });
-            return 'filas ' + labels.slice(0, -1).join(', ') + ' y ' + labels[labels.length - 1];
-        }
-        return '';
-    }
-
-    function getRemainingToBingo() {
-        return cellMap.size - markedNumbers.size;
-    }
-
-    function getMissingNumbersSorted() {
+    function getCardMissingNumbers(card) {
         const missing = [];
-        cellMap.forEach(function (_btn, num) {
-            if (!markedNumbers.has(num)) {
+        card.cellMap.forEach(function (_btn, num) {
+            if (!card.marked.has(num)) {
                 missing.push(num);
             }
         });
         missing.sort(function (a, b) { return a - b; });
         return missing;
+    }
+
+    function getGlobalBestLine() {
+        if (lineClaimed) {
+            return { missing: 0, entries: [] };
+        }
+        let minMissing = Infinity;
+        let entries = [];
+        cards.forEach(function (card) {
+            card.rowCells.forEach(function (nums, rowIdx) {
+                if (nums.length === 0) {
+                    return;
+                }
+                const missingNums = nums.filter(function (n) { return !card.marked.has(n); }).sort(function (a, b) { return a - b; });
+                const missing = missingNums.length;
+                if (missing < minMissing) {
+                    minMissing = missing;
+                    entries = [{ card: card, row: rowIdx, missingNums: missingNums }];
+                } else if (missing === minMissing) {
+                    entries.push({ card: card, row: rowIdx, missingNums: missingNums });
+                }
+            });
+        });
+        if (!Number.isFinite(minMissing)) {
+            minMissing = 0;
+        }
+        return { missing: minMissing, entries: entries };
+    }
+
+    function getGlobalBestBingo() {
+        let minMissing = Infinity;
+        let entries = [];
+        cards.forEach(function (card) {
+            const missingNums = getCardMissingNumbers(card);
+            const missing = missingNums.length;
+            if (missing < minMissing) {
+                minMissing = missing;
+                entries = [{ card: card, missingNums: missingNums }];
+            } else if (missing === minMissing) {
+                entries.push({ card: card, missingNums: missingNums });
+            }
+        });
+        if (!Number.isFinite(minMissing)) {
+            minMissing = 0;
+        }
+        return { missing: minMissing, entries: entries };
     }
 
     function formatNumbersConjunction(nums) {
@@ -1307,41 +1863,73 @@
         return nums.slice(0, -1).join(', ') + ' y ' + nums[nums.length - 1];
     }
 
+    function formatLineEntriesLabel(entries) {
+        if (!isMulti) {
+            const rows = entries.map(function (e) { return e.row; });
+            if (rows.length === 1) {
+                return 'fila ' + (rows[0] + 1);
+            }
+            if (rows.length > 1 && rows.length < cards[0].numRows) {
+                const labels = rows.map(function (r) { return String(r + 1); });
+                return 'filas ' + labels.slice(0, -1).join(', ') + ' y ' + labels[labels.length - 1];
+            }
+            return '';
+        }
+        if (entries.length === 1) {
+            return 'cartón ' + entries[0].card.id + ' fila ' + (entries[0].row + 1);
+        }
+        if (entries.length <= 3) {
+            const labels = entries.map(function (e) { return 'cartón ' + e.card.id + ' fila ' + (e.row + 1); });
+            return labels.slice(0, -1).join(', ') + ' y ' + labels[labels.length - 1];
+        }
+        return entries.length + ' filas';
+    }
+
     function buildDistancePhrase(justClaimedLine) {
-        const toBingo = getRemainingToBingo();
-        if (toBingo === 0) {
+        const bestBingo = getGlobalBestBingo();
+        if (bestBingo.missing === 0) {
             return '';
         }
 
         let bingoPart;
-        if (toBingo <= 2) {
-            const missingAll = getMissingNumbersSorted();
-            bingoPart = formatNumbersConjunction(missingAll) + ' para bingo';
+        if (bestBingo.missing <= 2) {
+            if (bestBingo.entries.length === 1) {
+                const e = bestBingo.entries[0];
+                bingoPart = formatNumbersConjunction(e.missingNums) + ' para bingo' + (isMulti ? ' en cartón ' + e.card.id : '');
+            } else {
+                const parts = bestBingo.entries.map(function (e) {
+                    return formatNumbersConjunction(e.missingNums) + ' en cartón ' + e.card.id;
+                });
+                bingoPart = parts.join(' y ') + ' para bingo';
+            }
         } else {
-            bingoPart = toBingo + ' a bingo';
+            const cardSuffix = isMulti && bestBingo.entries.length === 1
+                ? ' en cartón ' + bestBingo.entries[0].card.id
+                : '';
+            bingoPart = bestBingo.missing + ' a bingo' + cardSuffix;
         }
 
         if (justClaimedLine || lineClaimed) {
             return bingoPart;
         }
 
-        const bestLine = getBestLineInfo();
-        const rowLabel = formatBestRowsLabel(bestLine.rows);
+        const bestLine = getGlobalBestLine();
+        const locLabel = formatLineEntriesLabel(bestLine.entries);
         let linePart;
 
         if (bestLine.missing === 1) {
-            const lineMissingNums = [];
-            bestLine.rows.forEach(function (r) {
-                rowCells[r].forEach(function (n) {
-                    if (!markedNumbers.has(n)) {
-                        lineMissingNums.push(n);
+            const uniqueNums = [];
+            bestLine.entries.forEach(function (e) {
+                e.missingNums.forEach(function (n) {
+                    if (uniqueNums.indexOf(n) === -1) {
+                        uniqueNums.push(n);
                     }
                 });
             });
-            linePart = formatNumbersConjunction(lineMissingNums) + ' para línea' + (rowLabel ? ' en ' + rowLabel : '');
+            linePart = formatNumbersConjunction(uniqueNums) + ' para línea' + (locLabel ? ' en ' + locLabel : '');
         } else {
-            linePart = rowLabel
-                ? bestLine.missing + ' a línea en ' + rowLabel
+            linePart = locLabel
+                ? bestLine.missing + ' a línea en ' + locLabel
                 : bestLine.missing + ' a línea';
         }
 
@@ -1349,49 +1937,65 @@
     }
 
     function updateUI(recentNum) {
-        cellButtons.forEach(function (btn) {
-            const num = Number(btn.dataset.num);
-            const row = Number(btn.dataset.row) + 1;
-            const isMarked = markedNumbers.has(num);
+        let totalCellsAll = 0;
+        let totalMarkedAll = 0;
+        let anyBingo = false;
+        let bingoCardIds = [];
 
-            btn.classList.toggle('is-marked', isMarked);
-            btn.setAttribute('aria-pressed', isMarked ? 'true' : 'false');
-            btn.setAttribute(
-                'aria-label',
-                'Número ' + num + ', fila ' + row + ', ' + (isMarked ? 'marcado' : 'sin marcar')
-            );
-
-            btn.classList.remove('is-recent');
-            if (recentNum === num && isMarked) {
-                void btn.offsetWidth;
-                btn.classList.add('is-recent');
+        cards.forEach(function (card) {
+            totalCellsAll += card.cellMap.size;
+            totalMarkedAll += card.marked.size;
+            const isCardBingo = card.marked.size === card.cellMap.size;
+            if (isCardBingo) {
+                anyBingo = true;
+                bingoCardIds.push(card.id);
             }
+
+            card.cellButtons.forEach(function (btn) {
+                const num = Number(btn.dataset.num);
+                const row = Number(btn.dataset.row) + 1;
+                const isMarked = card.marked.has(num);
+
+                btn.classList.toggle('is-marked', isMarked);
+                btn.setAttribute('aria-pressed', isMarked ? 'true' : 'false');
+                btn.setAttribute(
+                    'aria-label',
+                    (isMulti ? 'Cartón ' + card.id + ', ' : '') +
+                    'Número ' + num + ', fila ' + row + ', ' + (isMarked ? 'marcado' : 'sin marcar')
+                );
+
+                btn.classList.remove('is-recent');
+                if (recentNum === num && isMarked) {
+                    void btn.offsetWidth;
+                    btn.classList.add('is-recent');
+                }
+            });
+
+            for (let rowIdx = 0; rowIdx < card.numRows; rowIdx++) {
+                const tr = card.wrapper.querySelector('tr[data-card-row="' + card.index + '-' + rowIdx + '"]');
+                if (tr) {
+                    const isFirstLine = lineClaimed && firstLineCardIndex === card.index && firstLineRow === rowIdx;
+                    tr.classList.toggle('row-linea', isFirstLine);
+                }
+            }
+
+            card.wrapper.classList.toggle('bingo-completo', isCardBingo);
         });
 
-        const completedRows = getCompletedRows();
-        const isBingo = markedNumbers.size === cellMap.size;
-
-        for (let rowIdx = 0; rowIdx < numRows; rowIdx++) {
-            const tr = document.getElementById('fila-' + (rowIdx + 1));
-            if (tr) {
-                const isFirstLine = lineClaimed && firstLineRow === rowIdx;
-                tr.classList.toggle('row-linea', isFirstLine);
-            }
-        }
-
-        if (cardWrapper) {
-            cardWrapper.classList.toggle('bingo-completo', isBingo);
-        }
-
-        // Banner visual de premio (sin aria-live para no duplicar con #sr-announcer)
+        // Banner visual de premio
         if (prizeBanner) {
-            if (isBingo) {
-                const msg = '¡BINGO! Cartón ' + cartonId + ' completo.';
+            if (anyBingo) {
+                const msg = bingoCardIds.length === 1
+                    ? '¡BINGO! Cartón ' + bingoCardIds[0] + ' completo.'
+                    : '¡BINGO! Cartones ' + bingoCardIds.join(' y ') + ' completos.';
                 prizeBanner.textContent = msg;
                 prizeBanner.setAttribute('aria-label', msg);
                 prizeBanner.className = 'prize-banner visible is-bingo';
-            } else if (lineClaimed && firstLineRow !== null) {
-                const msg = '¡LÍNEA! Completada en la fila ' + (firstLineRow + 1) + '.';
+            } else if (lineClaimed && firstLineCardIndex !== null && firstLineRow !== null && cards[firstLineCardIndex]) {
+                const lineCard = cards[firstLineCardIndex];
+                const msg = isMulti
+                    ? '¡LÍNEA! Cartón ' + lineCard.id + ', fila ' + (firstLineRow + 1) + '.'
+                    : '¡LÍNEA! Completada en la fila ' + (firstLineRow + 1) + '.';
                 prizeBanner.textContent = msg;
                 prizeBanner.setAttribute('aria-label', msg);
                 prizeBanner.className = 'prize-banner visible is-linea';
@@ -1403,34 +2007,40 @@
         }
 
         if (prizeVerifyWrap) {
-            prizeVerifyWrap.hidden = !(isBingo || (lineClaimed && firstLineRow !== null));
+            const showPrizeBtn = anyBingo || (lineClaimed && firstLineCardIndex !== null);
+            prizeVerifyWrap.hidden = !showPrizeBtn;
+            if (showPrizeBtn && btnShowBigPrize && cards[lastWinnerCardIndex]) {
+                btnShowBigPrize.textContent = 'Mostrar cartón ' + cards[lastWinnerCardIndex].id + ' en grande para comprobar';
+            }
         }
 
         // Estadísticas
-        const total = cellMap.size;
-        const markedCount = markedNumbers.size;
-        const toBingo = getRemainingToBingo();
-        const bestLine = getBestLineInfo();
+        const bestBingo = getGlobalBestBingo();
+        const bestLine = getGlobalBestLine();
 
         if (countMarkedEl) {
-            countMarkedEl.textContent = markedCount + ' de ' + total;
+            countMarkedEl.textContent = totalMarkedAll + ' de ' + totalCellsAll;
         }
         if (countRemainingEl) {
-            if (isBingo) {
-                countRemainingEl.textContent = '¡Cartón completo!';
+            if (anyBingo) {
+                countRemainingEl.textContent = '¡Bingo!';
             } else if (lineClaimed) {
-                countRemainingEl.textContent = toBingo + ' a bingo';
+                const cSuffix = isMulti && bestBingo.entries.length === 1 ? ' (Cartón ' + bestBingo.entries[0].card.id + ')' : '';
+                countRemainingEl.textContent = bestBingo.missing + ' a bingo' + cSuffix;
             } else {
-                const rowLabel = formatBestRowsLabel(bestLine.rows);
+                const loc = formatLineEntriesLabel(bestLine.entries);
                 countRemainingEl.textContent =
-                    bestLine.missing + ' a línea' + (rowLabel ? ' (' + rowLabel + ')' : '') + ' · ' + toBingo + ' a bingo';
+                    bestLine.missing + ' a línea' + (loc ? ' (' + loc + ')' : '') + ' · ' + bestBingo.missing + ' a bingo';
             }
         }
         if (linesStatusEl) {
-            if (isBingo) {
-                linesStatusEl.textContent = '¡Bingo!';
-            } else if (lineClaimed && firstLineRow !== null) {
-                linesStatusEl.textContent = 'Línea cantada (Fila ' + (firstLineRow + 1) + ')';
+            if (anyBingo) {
+                linesStatusEl.textContent = '¡Bingo! (Cartón ' + bingoCardIds.join(', ') + ')';
+            } else if (lineClaimed && firstLineCardIndex !== null && firstLineRow !== null && cards[firstLineCardIndex]) {
+                const lc = cards[firstLineCardIndex];
+                linesStatusEl.textContent = isMulti
+                    ? 'Línea cantada (Cartón ' + lc.id + ', Fila ' + (firstLineRow + 1) + ')'
+                    : 'Línea cantada (Fila ' + (firstLineRow + 1) + ')';
             } else {
                 linesStatusEl.textContent = 'Sin línea todavía';
             }
@@ -1449,7 +2059,7 @@
                     li.textContent = String(entry.num);
                     li.setAttribute(
                         'aria-label',
-                        entry.num + (entry.hit ? ', en el cartón' : ', no está en el cartón')
+                        entry.num + (entry.hit ? ', en juego' : ', no está')
                     );
                     historyListEl.appendChild(li);
                 });
@@ -1461,42 +2071,72 @@
         }
     }
 
-    function evaluateHitAndAnnounce(num, row) {
-        const completedRows = getCompletedRows();
-        const isBingo = markedNumbers.size === cellMap.size;
+    function evaluateHitsAndAnnounce(num, hitInfos) {
+        // Detectar nuevos bingos y primera línea
+        const newBingoCards = [];
         let justClaimedLine = false;
+        let lineWinnerCard = null;
+        let lineWinnerRow = null;
 
-        if (!lineClaimed && completedRows.length > 0) {
-            lineClaimed = true;
-            firstLineRow = completedRows[0];
-            justClaimedLine = true;
-        }
+        hitInfos.forEach(function (info) {
+            const card = info.card;
+            if (card.marked.size === card.cellMap.size && !bingoAnnouncedCards.has(card.index)) {
+                bingoAnnouncedCards.add(card.index);
+                newBingoCards.push(card);
+                lastWinnerCardIndex = card.index;
+            }
+            if (!lineClaimed) {
+                const completedRows = getCardCompletedRows(card);
+                if (completedRows.length > 0) {
+                    lineClaimed = true;
+                    firstLineCardIndex = card.index;
+                    firstLineRow = completedRows[0];
+                    justClaimedLine = true;
+                    lineWinnerCard = card;
+                    lineWinnerRow = completedRows[0];
+                    if (newBingoCards.length === 0) {
+                        lastWinnerCardIndex = card.index;
+                    }
+                }
+            }
+        });
 
         updateUI(num);
         saveState();
 
         const distance = prefs.sayDistance ? buildDistancePhrase(justClaimedLine) : '';
 
-        if (isBingo && !bingoAnnounced) {
-            bingoAnnounced = true;
-            saveState();
+        if (newBingoCards.length > 0) {
             playBingoSound();
             if (prefs.accessibility) {
-                const speech = prefs.verbosity === 'breve'
-                    ? 'Sí. ¡Bingo! Cartón completo.'
-                    : 'Sí, tienes el ' + num + ' en la fila ' + row + '. ¡Bingo! Has completado el cartón ' + cartonId + '.';
+                const bingoNames = newBingoCards.map(function (c) { return c.id; });
+                let speech;
+                if (!isMulti) {
+                    speech = prefs.verbosity === 'breve'
+                        ? 'Sí. ¡Bingo! Cartón completo.'
+                        : 'Sí, tienes el ' + num + ' en la fila ' + hitInfos[0].row + '. ¡Bingo! Has completado el cartón ' + newBingoCards[0].id + '.';
+                } else {
+                    speech = bingoNames.length === 1
+                        ? 'Sí. ¡Bingo! Cartón ' + bingoNames[0] + ' completo.'
+                        : 'Sí. ¡Bingo! Cartones ' + formatNumbersConjunction(bingoNames) + ' completos.';
+                }
                 setStatusBanner(speech, 'hit');
                 announce(speech);
             }
             return;
         }
 
-        if (justClaimedLine) {
+        if (justClaimedLine && lineWinnerCard !== null) {
             playLineaSound();
             if (prefs.accessibility) {
-                const speech = prefs.verbosity === 'breve'
-                    ? 'Sí. ¡Línea.!' + (distance ? ' ' + distance + '.' : '')
-                    : 'Sí, tienes el ' + num + ' en la fila ' + row + '. ¡Línea.! En la fila ' + (firstLineRow + 1) + '.' + (distance ? ' ' + distance + '.' : '');
+                let speech;
+                if (!isMulti) {
+                    speech = prefs.verbosity === 'breve'
+                        ? 'Sí. ¡Línea.!' + (distance ? ' ' + distance + '.' : '')
+                        : 'Sí, tienes el ' + num + ' en la fila ' + hitInfos[0].row + '. ¡Línea.! En la fila ' + (lineWinnerRow + 1) + '.' + (distance ? ' ' + distance + '.' : '');
+                } else {
+                    speech = 'Sí. ¡Línea.! Cartón ' + lineWinnerCard.id + ', fila ' + (lineWinnerRow + 1) + '.' + (distance ? ' ' + distance + '.' : '');
+                }
                 setStatusBanner(speech, 'hit');
                 announce(speech);
             }
@@ -1506,10 +2146,23 @@
         playHitSound();
         if (prefs.accessibility) {
             let speech;
-            if (prefs.verbosity === 'breve') {
-                speech = distance ? 'Sí, ' + distance + '.' : 'Sí.';
+            if (!isMulti) {
+                if (prefs.verbosity === 'breve') {
+                    speech = distance ? 'Sí, ' + distance + '.' : 'Sí.';
+                } else {
+                    speech = 'Sí, tienes el ' + num + ' en la fila ' + hitInfos[0].row + '.' + (distance ? ' ' + distance + '.' : '');
+                }
             } else {
-                speech = 'Sí, tienes el ' + num + ' en la fila ' + row + '.' + (distance ? ' ' + distance + '.' : '');
+                const hitCardIds = hitInfos.map(function (h) { return h.card.id; });
+                const whereTxt = hitCardIds.length === 1
+                    ? 'cartón ' + hitCardIds[0]
+                    : 'cartones ' + formatNumbersConjunction(hitCardIds);
+                if (prefs.verbosity === 'breve') {
+                    speech = 'Sí, ' + whereTxt + (distance ? ', ' + distance : '') + '.';
+                } else {
+                    const detail = hitInfos.map(function (h) { return 'cartón ' + h.card.id + ' fila ' + h.row; }).join(' y ');
+                    speech = 'Sí, tienes el ' + num + ' en ' + detail + '.' + (distance ? ' ' + distance + '.' : '');
+                }
             }
             setStatusBanner(speech, 'hit');
             announce(speech);
@@ -1523,23 +2176,41 @@
         if (prefs.accessibility) {
             const speech = prefs.verbosity === 'breve'
                 ? 'No.'
-                : 'No, el ' + num + ' no está en tu cartón.';
+                : 'No, el ' + num + ' no está en ' + (isMulti ? 'ninguno de tus cartones.' : 'tu cartón.');
             setStatusBanner(speech, 'miss');
             announce(speech);
         }
     }
 
-    function syncLineStateAfterUnmark() {
-        const completedNow = getCompletedRows();
-        if (completedNow.length === 0) {
-            lineClaimed = false;
-            firstLineRow = null;
-        } else if (firstLineRow !== null && completedNow.indexOf(firstLineRow) === -1) {
-            firstLineRow = completedNow[0];
+    function syncPrizesAfterUnmark() {
+        // Reevaluar línea
+        if (lineClaimed && firstLineCardIndex !== null && firstLineRow !== null && cards[firstLineCardIndex]) {
+            const rowsNow = getCardCompletedRows(cards[firstLineCardIndex]);
+            if (rowsNow.indexOf(firstLineRow) === -1) {
+                // Buscar si queda alguna otra fila completa en algún cartón
+                let found = false;
+                for (let i = 0; i < cards.length; i++) {
+                    const cr = getCardCompletedRows(cards[i]);
+                    if (cr.length > 0) {
+                        firstLineCardIndex = i;
+                        firstLineRow = cr[0];
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    lineClaimed = false;
+                    firstLineCardIndex = null;
+                    firstLineRow = null;
+                }
+            }
         }
-        if (markedNumbers.size < cellMap.size) {
-            bingoAnnounced = false;
-        }
+        // Reevaluar bingos
+        cards.forEach(function (card) {
+            if (card.marked.size < card.cellMap.size) {
+                bingoAnnouncedCards.delete(card.index);
+            }
+        });
     }
 
     function handleCalledNumber(num) {
@@ -1555,72 +2226,94 @@
         });
 
         if (alreadyCalled) {
-            const hasIt = cellMap.has(num);
+            const hasIt = cards.some(function (c) { return c.cellMap.has(num); });
             const dupMsg = 'El ' + num + ' ya salió' + (hasIt ? ' y está marcado.' : '.');
             setStatusBanner(dupMsg, 'warn');
             announce(dupMsg);
             return;
         }
 
-        const isHit = cellMap.has(num);
+        const hitInfos = [];
+        cards.forEach(function (card) {
+            if (card.cellMap.has(num)) {
+                card.marked.add(num);
+                const row = Number(card.cellMap.get(num).dataset.row) + 1;
+                hitInfos.push({ card: card, row: row });
+            }
+        });
+
+        const isHit = hitInfos.length > 0;
         calledHistory.push({ num: num, hit: isHit });
 
         if (isHit) {
-            markedNumbers.add(num);
-            const row = Number(cellMap.get(num).dataset.row) + 1;
-            evaluateHitAndAnnounce(num, row);
+            evaluateHitsAndAnnounce(num, hitInfos);
         } else {
             evaluateMissAndAnnounce(num);
         }
     }
 
-    // Dibujar el cartón actual en un Canvas PNG para copiar o descargar (soporta 90 bolas, 80 bolas o RxC)
-    function renderCardToCanvas() {
-        const is80 = cardTipo === '80' && numCols === 4;
+    // Conectar el modo «Jugar solo» del bombo automático con la partida actual
+    onBomboAutoMarkNumber = function (num) {
+        const hadLineBefore = lineClaimed;
+        const bingoCountBefore = bingoAnnouncedCards.size;
+        handleCalledNumber(num);
+        if (bingoAnnouncedCards.size > bingoCountBefore || bingoAnnouncedCards.size > 0) {
+            return { status: 'bingo' };
+        }
+        if (!hadLineBefore && lineClaimed) {
+            const lineCard = (firstLineCardIndex !== null && cards[firstLineCardIndex]) ? cards[firstLineCardIndex] : cards[0];
+            const detail = isMulti
+                ? 'Cartón ' + lineCard.id + ', fila ' + (firstLineRow + 1)
+                : 'Fila ' + (firstLineRow + 1);
+            return { status: 'linea', detail: detail };
+        }
+        return { status: 'continue' };
+    };
+
+    // Dibujar un cartón concreto en Canvas PNG
+    function renderCardToCanvas(card) {
+        const is80 = card.tipo === '80' && card.numCols === 4;
         const width = 960;
         const colHeadH = is80 ? 44 : 0;
-        const cellH = numRows >= 4 ? 105 : 110;
+        const cellH = card.numRows >= 4 ? 105 : 110;
         const gridY = 86 + colHeadH;
-        const height = gridY + numRows * cellH + 54;
+        const height = gridY + card.numRows * cellH + 54;
 
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
 
-        const isRedTheme = cartonTema === 'rojo-azul';
+        const isRedTheme = card.tema === 'rojo-azul';
         const borderColor = isRedTheme ? '#991b1b' : '#1e3a8a';
         const emptyCellColor = isRedTheme ? '#1e3a8a' : '#991b1b';
         const col80HeadersBg = ['#991b1b', '#a16207', '#1e3a8a', '#334155'];
-        const isBingo = markedNumbers.size === cellMap.size;
-        const totalNums = cellMap.size;
+        const isBingo = card.marked.size === card.cellMap.size;
+        const totalNums = card.cellMap.size;
+        const hasFirstLineHere = lineClaimed && firstLineCardIndex === card.index && firstLineRow !== null;
 
-        // Fondo
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, width, height);
 
-        // Borde exterior
         ctx.strokeStyle = isBingo ? '#166534' : borderColor;
         ctx.lineWidth = 10;
         ctx.strokeRect(10, 10, width - 20, height - 20);
 
-        // Cabecera
         ctx.fillStyle = '#111827';
         ctx.font = 'bold 30px system-ui, -apple-system, Segoe UI, Arial, sans-serif';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText('¡Bingo! — Cartón ' + cartonId + (cartonBadge ? ' (' + cartonBadge + ')' : ''), 34, 48);
+        ctx.fillText('¡Bingo! — Cartón ' + card.id + (card.badge ? ' (' + card.badge + ')' : ''), 34, 48);
 
-        // Estado a la derecha de la cabecera
-        let badgeText = markedNumbers.size + ' / ' + totalNums + ' marcados';
+        let badgeText = card.marked.size + ' / ' + totalNums + ' marcados';
         let badgeBg = '#e2e8f0';
         let badgeFg = '#1e293b';
         if (isBingo) {
             badgeText = '¡BINGO! CARTÓN COMPLETO';
             badgeBg = '#166534';
             badgeFg = '#ffffff';
-        } else if (lineClaimed && firstLineRow !== null) {
-            badgeText = '¡LÍNEA! (Fila ' + (firstLineRow + 1) + ') · ' + markedNumbers.size + '/' + totalNums;
+        } else if (hasFirstLineHere) {
+            badgeText = '¡LÍNEA! (Fila ' + (firstLineRow + 1) + ') · ' + card.marked.size + '/' + totalNums;
             badgeBg = '#fde047';
             badgeFg = '#713f12';
         }
@@ -1634,11 +2327,10 @@
         ctx.textAlign = 'center';
         ctx.fillText(badgeText, badgeX + badgeW / 2, 48);
 
-        // Cabeceras de columna para 80 bolas
         const gridX = 34;
-        const cellW = (width - 68) / Math.max(1, numCols);
+        const cellW = (width - 68) / Math.max(1, card.numCols);
         if (is80) {
-            for (let c = 0; c < numCols; c++) {
+            for (let c = 0; c < card.numCols; c++) {
                 const x = gridX + c * cellW;
                 const y = 86;
                 ctx.fillStyle = col80HeadersBg[c % col80HeadersBg.length];
@@ -1651,20 +2343,19 @@
                 ctx.font = 'bold 22px system-ui, -apple-system, Segoe UI, Arial, sans-serif';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.fillText(colHeaders[c] || ('Col ' + (c + 1)), x + cellW / 2, y + colHeadH / 2 + 1);
+                ctx.fillText(card.colHeaders[c] || ('Col ' + (c + 1)), x + cellW / 2, y + colHeadH / 2 + 1);
             }
         }
 
-        // Cuadrícula R x C
-        const markedFontSize = numCols <= 5 ? 54 : 50;
-        const unmarkedFontSize = numCols <= 5 ? 46 : 42;
+        const markedFontSize = card.numCols <= 5 ? 54 : 50;
+        const unmarkedFontSize = card.numCols <= 5 ? 46 : 42;
 
-        for (let r = 0; r < numRows; r++) {
-            const isLineRow = lineClaimed && firstLineRow === r;
-            for (let c = 0; c < numCols; c++) {
+        for (let r = 0; r < card.numRows; r++) {
+            const isLineRow = hasFirstLineHere && firstLineRow === r;
+            for (let c = 0; c < card.numCols; c++) {
                 const x = gridX + c * cellW;
                 const y = gridY + r * cellH;
-                const val = gridMatrix[r][c];
+                const val = card.gridMatrix[r][c];
 
                 if (val === null) {
                     ctx.fillStyle = emptyCellColor;
@@ -1676,7 +2367,7 @@
                     ctx.textBaseline = 'middle';
                     ctx.fillText('★', x + cellW / 2, y + cellH / 2 + 2);
                 } else {
-                    const isMarked = markedNumbers.has(val);
+                    const isMarked = card.marked.has(val);
                     ctx.fillStyle = isMarked ? '#166534' : '#f8fafc';
                     ctx.fillRect(x, y, cellW, cellH);
 
@@ -1694,19 +2385,17 @@
                     }
                 }
 
-                // Borde de celda (ámbar intenso en la fila de línea, contraste AA)
                 ctx.strokeStyle = isLineRow ? '#a16207' : '#475569';
                 ctx.lineWidth = isLineRow ? 6 : 2;
                 ctx.strokeRect(x, y, cellW, cellH);
             }
         }
 
-        // Pie de imagen
         ctx.fillStyle = '#4b5563';
         ctx.font = '18px system-ui, -apple-system, Segoe UI, Arial, sans-serif';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        const markedSorted = Array.from(markedNumbers).sort(function (a, b) { return a - b; });
+        const markedSorted = Array.from(card.marked).sort(function (a, b) { return a - b; });
         const footerText = markedSorted.length > 0
             ? 'Marcados: ' + markedSorted.join(', ')
             : 'Sin números marcados todavía';
@@ -1728,8 +2417,8 @@
         }, 1500);
     }
 
-    function copyCardAsImage() {
-        const canvas = renderCardToCanvas();
+    function copyCardAsImage(card) {
+        const canvas = renderCardToCanvas(card);
         canvas.toBlob(function (blob) {
             if (!blob) {
                 const msg = 'No se pudo generar la imagen del cartón.';
@@ -1741,17 +2430,17 @@
             if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof window.ClipboardItem === 'function') {
                 const item = new window.ClipboardItem({ 'image/png': blob });
                 navigator.clipboard.write([item]).then(function () {
-                    const msg = 'Imagen del cartón ' + cartonId + ' copiada al portapapeles.';
+                    const msg = 'Imagen del cartón ' + card.id + ' copiada al portapapeles.';
                     setStatusBanner(msg, 'hit');
                     announce(msg);
                 }).catch(function () {
-                    triggerDownloadBlob(blob, 'bingo-carton-' + cartonId + '.png');
+                    triggerDownloadBlob(blob, 'bingo-carton-' + card.id + '.png');
                     const msg = 'El navegador no permitió copiar la imagen; se ha descargado como archivo PNG.';
                     setStatusBanner(msg, 'warn');
                     announce(msg);
                 });
             } else {
-                triggerDownloadBlob(blob, 'bingo-carton-' + cartonId + '.png');
+                triggerDownloadBlob(blob, 'bingo-carton-' + card.id + '.png');
                 const msg = 'Este navegador no soporta copiar imágenes al portapapeles; se ha descargado el cartón como PNG.';
                 setStatusBanner(msg, 'warn');
                 announce(msg);
@@ -1759,207 +2448,53 @@
         }, 'image/png');
     }
 
-    function downloadCardAsImage() {
-        const canvas = renderCardToCanvas();
+    function downloadCardAsImage(card) {
+        const canvas = renderCardToCanvas(card);
         canvas.toBlob(function (blob) {
             if (!blob) {
                 return;
             }
-            triggerDownloadBlob(blob, 'bingo-carton-' + cartonId + '.png');
-            const msg = 'Imagen del cartón ' + cartonId + ' descargada.';
+            triggerDownloadBlob(blob, 'bingo-carton-' + card.id + '.png');
+            const msg = 'Imagen del cartón ' + card.id + ' descargada.';
             setStatusBanner(msg, 'hit');
             announce(msg);
         }, 'image/png');
     }
 
-    // Comprobación automática al escribir 2 cifras (p. ej. 03 o 34)
-    if (input) {
-        input.addEventListener('input', function () {
-            const digits = input.value.replace(/\D/g, '');
-            if (input.value !== digits) {
-                input.value = digits;
-            }
-            if (digits.length >= 2) {
-                const num = Number(digits.slice(0, 2));
-                input.value = '';
-                handleCalledNumber(num);
-                input.focus();
-            }
-        });
-    }
-
-    // Eventos del formulario (también permite pulsar Intro con 1 cifra si se desea)
-    if (form && input) {
-        form.addEventListener('submit', function (event) {
-            event.preventDefault();
-            const digits = input.value.replace(/\D/g, '');
-            if (digits === '') {
-                const msg = 'Escribe 2 cifras del 01 al ' + maxBola + '.';
-                setStatusBanner(msg, 'warn');
-                announce(msg);
-                input.focus();
-                return;
-            }
-            const num = Number(digits);
-            input.value = '';
-            handleCalledNumber(num);
-            input.focus();
-        });
-    }
-
-    // Marcar o desmarcar directamente en una casilla
-    cellButtons.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            const num = Number(btn.dataset.num);
-            const row = Number(btn.dataset.row) + 1;
-
-            if (markedNumbers.has(num)) {
-                markedNumbers.delete(num);
-                syncLineStateAfterUnmark();
-                calledHistory = calledHistory.filter(function (e) { return e.num !== num; });
-                updateUI(null);
-                saveState();
-                if (prefs.accessibility) {
-                    const msg = 'Número ' + num + ' desmarcado.';
-                    setStatusBanner(msg, 'miss');
-                    announce(msg);
-                }
-            } else {
-                markedNumbers.add(num);
-                if (!calledHistory.some(function (e) { return e.num === num; })) {
-                    calledHistory.push({ num: num, hit: true });
-                }
-                evaluateHitAndAnnounce(num, row);
-            }
-        });
-    });
-
-    // Deshacer último número
-    if (btnUndo) {
-        btnUndo.addEventListener('click', function () {
-            if (calledHistory.length === 0) {
-                return;
-            }
-            const last = calledHistory.pop();
-            if (last.hit) {
-                markedNumbers.delete(last.num);
-                syncLineStateAfterUnmark();
-            }
-            updateUI(null);
-            saveState();
-            const msg = 'Deshecho el número ' + last.num + '.';
-            setStatusBanner(msg, 'miss');
-            announce(msg);
-            if (input) {
-                input.focus();
-            }
-        });
-    }
-
-    // Enlace principal "¡Bingo para todos!": preguntar antes de volver al principio
-    if (linkHome) {
-        linkHome.addEventListener('click', function (event) {
-            event.preventDefault();
-            const confirmed = window.confirm('¿Seguro que quieres volver al principio? Se reiniciará la partida actual.');
-            if (!confirmed) {
-                return;
-            }
-            if (stopBomboExternal) {
-                stopBomboExternal();
-            }
-            markedNumbers.clear();
-            calledHistory = [];
-            lineClaimed = false;
-            firstLineRow = null;
-            bingoAnnounced = false;
-            try {
-                window.localStorage.removeItem(STORAGE_KEY);
-            } catch (err) {
-                // Ignorar errores de almacenamiento
-            }
-            window.location.href = linkHome.getAttribute('href') || 'index.php';
-        });
-    }
-
-    // Leer qué números faltan (línea/s más cercana/s con sus números + números para bingo; desaparece en 10 s)
-    if (btnReadMissing) {
-        btnReadMissing.addEventListener('click', function () {
-            const missingAll = [];
-            cellMap.forEach(function (_btn, num) {
-                if (!markedNumbers.has(num)) {
-                    missingAll.push(num);
-                }
-            });
-            missingAll.sort(function (a, b) { return a - b; });
-
-            let msg;
-            if (missingAll.length === 0) {
-                msg = 'No te falta ningún número, ¡tienes bingo!';
-            } else if (lineClaimed) {
-                const bingoLabel = missingAll.length === 1 ? 'falta 1 número' : 'faltan ' + missingAll.length + ' números';
-                msg = 'La línea ya está cantada. Para bingo te ' + bingoLabel + ': ' + missingAll.join(', ') + '.';
-            } else {
-                const bestLine = getBestLineInfo();
-                let linePart;
-
-                if (bestLine.rows.length === 1) {
-                    const r = bestLine.rows[0];
-                    const rowMissing = rowCells[r]
-                        .filter(function (n) { return !markedNumbers.has(n); })
-                        .sort(function (a, b) { return a - b; });
-                    const lineLabel = bestLine.missing === 1 ? 'falta 1 número' : 'faltan ' + bestLine.missing + ' números';
-                    linePart = 'Para línea te ' + lineLabel + ' en la fila ' + (r + 1) + ': ' + rowMissing.join(', ') + '.';
-                } else {
-                    const numWord = bestLine.missing === 1 ? 'número' : 'números';
-                    const details = bestLine.rows.map(function (r) {
-                        const rowMissing = rowCells[r]
-                            .filter(function (n) { return !markedNumbers.has(n); })
-                            .sort(function (a, b) { return a - b; });
-                        return 'En la fila ' + (r + 1) + ': ' + rowMissing.join(', ') + '.';
-                    });
-                    linePart = 'Para línea hay empate a ' + bestLine.missing + ' ' + numWord + '. ' + details.join(' ');
-                }
-
-                const bingoLabel = missingAll.length === 1 ? 'falta 1 número' : 'faltan ' + missingAll.length + ' números';
-                msg = linePart + ' Para bingo te ' + bingoLabel + ': ' + missingAll.join(', ') + '.';
-            }
-
-            setStatusBanner(msg, 'miss', 10000);
-            announce(msg);
-        });
-    }
-
-    function openBigCardView(trigger) {
-        if (!bigCardDialog) {
+    function openBigCardView(card, trigger) {
+        if (!bigCardDialog || !card) {
             return;
         }
         lastBigTrigger = trigger || null;
-        const isBingo = markedNumbers.size === cellMap.size;
-        const canvas = renderCardToCanvas();
+        const isBingo = card.marked.size === card.cellMap.size;
+        const hasLineHere = lineClaimed && firstLineCardIndex === card.index && firstLineRow !== null;
+        const canvas = renderCardToCanvas(card);
 
+        if (bigCardTitle) {
+            bigCardTitle.textContent = 'Cartón ' + card.id + ' — Vista para comprobar';
+        }
         if (bigCardImg) {
             bigCardImg.src = canvas.toDataURL('image/png');
+            bigCardImg.alt = 'Cartón ' + card.id + ' ampliado con números marcados';
         }
-
         if (bigCardStatus) {
-            const totalNums = cellMap.size;
+            const totalNums = card.cellMap.size;
             if (isBingo) {
-                bigCardStatus.textContent = '¡BINGO! Cartón ' + cartonId + ' completo (' + totalNums + ' de ' + totalNums + ')';
+                bigCardStatus.textContent = '¡BINGO! Cartón ' + card.id + ' completo (' + totalNums + ' de ' + totalNums + ')';
                 bigCardStatus.className = 'big-card-status is-bingo';
-            } else if (lineClaimed && firstLineRow !== null) {
-                bigCardStatus.textContent = '¡LÍNEA! Fila ' + (firstLineRow + 1) + ' completada (' + markedNumbers.size + ' de ' + totalNums + ' marcados)';
+            } else if (hasLineHere) {
+                bigCardStatus.textContent = '¡LÍNEA! Cartón ' + card.id + ', fila ' + (firstLineRow + 1) + ' (' + card.marked.size + ' de ' + totalNums + ' marcados)';
                 bigCardStatus.className = 'big-card-status is-linea';
             } else {
-                bigCardStatus.textContent = 'Cartón ' + cartonId + ' — ' + markedNumbers.size + ' de ' + totalNums + ' números marcados';
+                bigCardStatus.textContent = 'Cartón ' + card.id + ' — ' + card.marked.size + ' de ' + totalNums + ' números marcados';
                 bigCardStatus.className = 'big-card-status';
             }
         }
-
         if (bigCardNumbers) {
-            const markedSorted = Array.from(markedNumbers).sort(function (a, b) { return a - b; });
+            const markedSorted = Array.from(card.marked).sort(function (a, b) { return a - b; });
             let html = '';
-            if (lineClaimed && firstLineRow !== null && !isBingo) {
-                const lineNums = rowCells[firstLineRow].slice().sort(function (a, b) { return a - b; });
+            if (hasLineHere && !isBingo) {
+                const lineNums = card.rowCells[firstLineRow].slice().sort(function (a, b) { return a - b; });
                 html += '<p class="big-nums-line"><strong>Línea (Fila ' + (firstLineRow + 1) + '):</strong> ' + lineNums.join(' · ') + '</p>';
             }
             if (markedSorted.length > 0) {
@@ -1994,20 +2529,209 @@
         }
     }
 
-    // Copiar / descargar / mostrar en grande
-    if (btnShowBig) {
-        btnShowBig.addEventListener('click', function () {
-            openBigCardView(btnShowBig);
+    // Comprobación automática al escribir 2 cifras (p. ej. 03 o 34)
+    if (input) {
+        input.addEventListener('input', function () {
+            const digits = input.value.replace(/\D/g, '');
+            if (input.value !== digits) {
+                input.value = digits;
+            }
+            if (digits.length >= 2) {
+                const num = Number(digits.slice(0, 2));
+                input.value = '';
+                handleCalledNumber(num);
+                input.focus();
+            }
         });
     }
+
+    if (form && input) {
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            const digits = input.value.replace(/\D/g, '');
+            if (digits === '') {
+                const msg = 'Escribe 2 cifras del 01 al ' + maxBola + '.';
+                setStatusBanner(msg, 'warn');
+                announce(msg);
+                input.focus();
+                return;
+            }
+            const num = Number(digits);
+            input.value = '';
+            handleCalledNumber(num);
+            input.focus();
+        });
+    }
+
+    // Marcar o desmarcar directamente en cualquier casilla de cualquier cartón
+    cards.forEach(function (card) {
+        card.cellButtons.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const num = Number(btn.dataset.num);
+                const row = Number(btn.dataset.row) + 1;
+
+                if (card.marked.has(num)) {
+                    card.marked.delete(num);
+                    syncPrizesAfterUnmark();
+                    const stillMarkedAnywhere = cards.some(function (c) { return c.marked.has(num); });
+                    if (!stillMarkedAnywhere) {
+                        calledHistory = calledHistory.filter(function (e) { return e.num !== num; });
+                    }
+                    updateUI(null);
+                    saveState();
+                    if (prefs.accessibility) {
+                        const msg = (isMulti ? 'Cartón ' + card.id + ', número ' : 'Número ') + num + ' desmarcado.';
+                        setStatusBanner(msg, 'miss');
+                        announce(msg);
+                    }
+                } else {
+                    card.marked.add(num);
+                    if (!calledHistory.some(function (e) { return e.num === num; })) {
+                        calledHistory.push({ num: num, hit: true });
+                    }
+                    evaluateHitsAndAnnounce(num, [{ card: card, row: row }]);
+                }
+            });
+        });
+    });
+
+    // Deshacer último número cantado (en todos los cartones)
+    if (btnUndo) {
+        btnUndo.addEventListener('click', function () {
+            if (calledHistory.length === 0) {
+                return;
+            }
+            const last = calledHistory.pop();
+            if (last.hit) {
+                cards.forEach(function (card) {
+                    card.marked.delete(last.num);
+                });
+                syncPrizesAfterUnmark();
+            }
+            updateUI(null);
+            saveState();
+            const msg = 'Deshecho el número ' + last.num + '.';
+            setStatusBanner(msg, 'miss');
+            announce(msg);
+            if (input) {
+                input.focus();
+            }
+        });
+    }
+
+    // Enlace principal "¡Bingo para todos!": preguntar antes de volver al principio
+    if (linkHome) {
+        linkHome.addEventListener('click', function (event) {
+            event.preventDefault();
+            const confirmed = window.confirm('¿Seguro que quieres volver al principio? Se reiniciará la partida actual.');
+            if (!confirmed) {
+                return;
+            }
+            if (stopBomboExternal) {
+                stopBomboExternal();
+            }
+            cards.forEach(function (c) { c.marked.clear(); });
+            calledHistory = [];
+            lineClaimed = false;
+            firstLineCardIndex = null;
+            firstLineRow = null;
+            bingoAnnouncedCards.clear();
+            try {
+                window.localStorage.removeItem(STORAGE_KEY);
+            } catch (err) {
+                // Ignorar
+            }
+            window.location.href = linkHome.getAttribute('href') || 'index.php';
+        });
+    }
+
+    // «¿Qué me falta?» (1 o varios cartones; desaparece en 10 s)
+    if (btnReadMissing) {
+        btnReadMissing.addEventListener('click', function () {
+            const bestBingo = getGlobalBestBingo();
+            let msg;
+
+            if (bestBingo.missing === 0) {
+                const bIds = bestBingo.entries.map(function (e) { return e.card.id; });
+                msg = isMulti
+                    ? '¡Tienes bingo en el cartón ' + bIds.join(' y ') + '!'
+                    : 'No te falta ningún número, ¡tienes bingo!';
+            } else {
+                let linePart = '';
+                if (lineClaimed) {
+                    linePart = 'La línea ya está cantada.';
+                } else {
+                    const bestLine = getGlobalBestLine();
+                    const numWord = bestLine.missing === 1 ? 'número' : 'números';
+                    if (bestLine.entries.length === 1) {
+                        const e = bestLine.entries[0];
+                        const loc = isMulti
+                            ? 'el cartón ' + e.card.id + ', fila ' + (e.row + 1)
+                            : 'la fila ' + (e.row + 1);
+                        const faltaVerb = bestLine.missing === 1 ? 'falta 1 número' : 'faltan ' + bestLine.missing + ' números';
+                        linePart = 'Para línea te ' + faltaVerb + ' en ' + loc + ': ' + e.missingNums.join(', ') + '.';
+                    } else {
+                        const details = bestLine.entries.map(function (e) {
+                            const loc = isMulti
+                                ? 'Cartón ' + e.card.id + ' fila ' + (e.row + 1)
+                                : 'Fila ' + (e.row + 1);
+                            return loc + ': ' + e.missingNums.join(', ') + '.';
+                        });
+                        linePart = 'Para línea hay empate a ' + bestLine.missing + ' ' + numWord + '. ' + details.join(' ');
+                    }
+                }
+
+                let bingoPart = '';
+                if (bestBingo.entries.length === 1) {
+                    const eb = bestBingo.entries[0];
+                    const bVerb = bestBingo.missing === 1 ? 'falta 1 número' : 'faltan ' + bestBingo.missing + ' números';
+                    const cLoc = isMulti ? ' en el cartón ' + eb.card.id : '';
+                    bingoPart = 'Para bingo te ' + bVerb + cLoc + ': ' + eb.missingNums.join(', ') + '.';
+                } else {
+                    const bDetails = bestBingo.entries.map(function (eb) {
+                        return 'Cartón ' + eb.card.id + ': ' + eb.missingNums.join(', ') + '.';
+                    });
+                    const numWordB = bestBingo.missing === 1 ? 'número' : 'números';
+                    bingoPart = 'Para bingo hay empate a ' + bestBingo.missing + ' ' + numWordB + '. ' + bDetails.join(' ');
+                }
+
+                msg = linePart + ' ' + bingoPart;
+            }
+
+            setStatusBanner(msg, 'miss', 10000);
+            announce(msg);
+        });
+    }
+
+    // Acciones por cartón: vista grande, copiar imagen, descargar imagen
+    Array.from(document.querySelectorAll('[data-card-action]')).forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const idx = Number(btn.dataset.cardIndex);
+            const card = cards[idx];
+            if (!card) {
+                return;
+            }
+            const action = btn.dataset.cardAction;
+            if (action === 'big') {
+                openBigCardView(card, btn);
+            } else if (action === 'copy') {
+                copyCardAsImage(card);
+            } else if (action === 'download') {
+                downloadCardAsImage(card);
+            }
+        });
+    });
+
     if (btnShowBigPrize) {
         btnShowBigPrize.addEventListener('click', function () {
-            openBigCardView(btnShowBigPrize);
+            openBigCardView(cards[lastWinnerCardIndex] || cards[0], btnShowBigPrize);
         });
     }
+
     if (btnCloseBig) {
         btnCloseBig.addEventListener('click', closeBigCardView);
     }
+
     if (bigCardDialog) {
         bigCardDialog.addEventListener('cancel', function () {
             if (lastBigTrigger) {
@@ -2015,14 +2739,8 @@
             }
         });
     }
-    if (btnCopyImage) {
-        btnCopyImage.addEventListener('click', copyCardAsImage);
-    }
-    if (btnDownloadImage) {
-        btnDownloadImage.addEventListener('click', downloadCardAsImage);
-    }
 
-    // Aplicar modo accesibilidad (si está desactivado, ocultar campo de texto y banner de locuciones)
+    // Aplicar modo accesibilidad
     if (!prefs.accessibility) {
         if (gameControlsTop) {
             gameControlsTop.hidden = true;
@@ -2032,7 +2750,6 @@
         }
     }
 
-    // Inicializar estado guardado e interfaz
     loadState();
     updateUI(null);
     if (prefs.accessibility && input) {
